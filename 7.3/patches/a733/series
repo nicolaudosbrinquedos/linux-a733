@@ -35,3 +35,5 @@
 0035-pinctrl-sunxi-a733-Let-the-MMC-core-select-the-volta.patch
 0036-cpufreq-sun60i-Scale-the-DSU-of-the-Allwinner-A733.patch
 0037-arm64-dts-allwinner-orange-pi-4-pro-UHS-SD-fast-eMMC.patch
+0038-mmc-sunxi-Support-HS400-on-the-Allwinner-A733.patch
+0039-arm64-dts-allwinner-orange-pi-4-pro-Add-an-HS400-ove.patch

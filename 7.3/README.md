@@ -56,7 +56,8 @@ Everything on the 40-pin header is off in the base DTB, as on the vendor image. 
 | `lcd` | 10.1" MIPI panel, backlight and touch |
 | `cam1` | Uses PB9/PB10, the pins of the debug console: **the serial console is off with this overlay** |
 | `cam2` | |
-| `emmc` | Only with a working module: a dead one costs about 35 s per boot |
+| `emmc` | Only with a working module: a dead one costs about 35 s per boot. HS200 |
+| `emmc-hs400` | On top of `emmc`. Test it on a module that holds nothing you need: if the mode fails, the card is not detected at all |
 | `usb-device` | The USB-C port as a device (adb) instead of a host |
 
 ## To check on the board first
@@ -70,7 +71,7 @@ library that is not part of the kernel.
 | Point | What is missing |
 |---|---|
 | SD card | UHS modes up to SDR104 at 150 MHz are described. The SoC switches the IO voltage of bank PF (user manual 18.14.6.3). Not tested on the board |
-| eMMC module | HS200 at 1.8 V is described: the SPI NOR flash on the same bank is a 1.8 V part (XM25QU128C, vendor kernel log of this board). Before using the overlay, read `0x02000048`: bits 5:4 must be `00` (1.8 V). HS400 is not supported by the mainline driver for any Allwinner SoC |
+| eMMC module | HS200 at 1.8 V is described: the SPI NOR flash on the same bank is a 1.8 V part (XM25QU128C, vendor kernel log of this board). Before using the overlay, read `0x02000048`: bits 5:4 must be `00` (1.8 V). HS400 is ported from the vendor driver (`sunxi-mmc-v4p5x.c`) and off by default: `emmc` alone stops at HS200. Neither mode is tested on the board |
 | WiFi | SDR104 at 200 MHz, as the vendor kernel log of this board shows. Not tested with 7.3 |
 | Cache and interconnect (DSU) clock | Scales with the CPUs, ported from `bsp/drivers/dsufreq` of `orangepi-xunlong/linux-orangepi`, branch `orange-pi-6.6-sun60iw2`. Not tested on the board. Disable `CONFIG_ARM_ALLWINNER_SUN60I_DSUFREQ` to go back to 780 MHz |
 | PCIe WAKE# | PD21, from the SoC datasheet and the vendor device tree. The manual of the board does not list it. Not tested on the board |

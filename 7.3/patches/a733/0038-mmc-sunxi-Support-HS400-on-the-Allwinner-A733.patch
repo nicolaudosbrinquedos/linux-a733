@@ -1,0 +1,290 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 16:52:50 +0000
+Subject: [PATCH] mmc: sunxi: Support HS400 on the Allwinner A733
+
+The eMMC controller of the A733 implements HS400: the card latches data
+on both edges of a 200 MHz clock, and the controller latches read data
+with the data strobe of the card.
+
+Program the mode the way the vendor driver for this controller does
+(sunxi-mmc-v4p5x.c, v4p6x variant): 1x timing mode, HS400 enable in the
+start bit detection register, the HS400 value of the CRC status detection
+register, and both delay chains under software control. The command line
+keeps the sample delay found in HS200. The strobe delay, a fixed value in
+the vendor device tree, is found here by reading the EXT_CSD.
+
+The mode is only used when the device tree has mmc-hs400-1_8v.
+Enhanced strobe is not supported.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/mmc/host/sunxi-mmc.c | 157 ++++++++++++++++++++++++++++++++---
+ 1 file changed, 145 insertions(+), 12 deletions(-)
+
+diff --git a/drivers/mmc/host/sunxi-mmc.c b/drivers/mmc/host/sunxi-mmc.c
+index c4e908edd..3fa6b3039 100644
+--- a/drivers/mmc/host/sunxi-mmc.c
++++ b/drivers/mmc/host/sunxi-mmc.c
+@@ -69,9 +69,11 @@
+ #define SDXC_REG_CBDA	(0x94)
+ 
+ /* New registers introduced in A64 */
++#define SDXC_REG_CSDC		0x054 /* SMC CRC Status Detect Control Register */
+ #define SDXC_REG_A12A		0x058 /* SMC Auto Command 12 Register */
+ #define SDXC_REG_SD_NTSR	0x05C /* SMC New Timing Set Register */
+ #define SDXC_REG_THLD		0x100 /* SMC card threshold control */
++#define SDXC_REG_EDSD		0x10C /* SMC eMMC DDR Start Bit Detection Control */
+ #define SDXC_REG_DRV_DL		0x140 /* Drive Delay Control Register */
+ #define SDXC_REG_SAMP_DL_REG	0x144 /* SMC sample delay control */
+ #define SDXC_REG_DS_DL_REG	0x148 /* SMC data strobe delay control */
+@@ -237,6 +239,18 @@
+ #define SDXC_SAMP_DL_SW		GENMASK(5, 0)
+ #define SDXC_SAMP_DL_SW_EN	BIT(7)
+ 
++/* SDXC_REG_DS_DL bits */
++#define SDXC_DS_DL_SW		GENMASK(5, 0)
++#define SDXC_DS_DL_SW_EN	BIT(7)
++
++/* SDXC_REG_CSDC bits */
++#define SDXC_CRC_DET_PARA	GENMASK(3, 0)
++#define SDXC_CRC_DET_PARA_HS400	6
++#define SDXC_CRC_DET_PARA_OTHER	3
++
++/* SDXC_REG_EDSD bits */
++#define SDXC_HS400_MODE		BIT(31)
++
+ /* SDXC_REG_SD_NTSR bits */
+ #define SDXC_2X_TIMING_MODE	BIT(31)
+ #define SDXC_STIMING_DAT_PH	GENMASK(9, 8)
+@@ -282,6 +296,9 @@ struct sunxi_mmc_cfg {
+ 	const struct sunxi_mmc_timing *timings;
+ 	bool can_tune;
+ 
++	/* does the IP block implement HS400 on its 8 bit controllers? */
++	bool can_hs400;
++
+ 	/* does the IP block support autocalibration? */
+ 	bool can_calibrate;
+ 
+@@ -334,6 +351,7 @@ struct sunxi_mmc_host {
+ 	bool		vqmmc_enabled;
+ 
+ 	u32		sample_delay;
++	u32		strobe_delay;
+ 	bool		tuning;
+ 
+ 	/* timings */
+@@ -752,8 +770,8 @@ static int sunxi_mmc_calibrate(struct sunxi_mmc_host *host, int reg_off)
+ 	 * yet. The best rate have been obtained by simply setting the
+ 	 * delay to 0, as Allwinner does in its BSP.
+ 	 *
+-	 * The only mode that doesn't have such a delay is HS400, that
+-	 * is in itself a TODO.
++	 * The only mode that doesn't have such a delay is HS400, which
++	 * is tuned instead.
+ 	 */
+ 	writel(SDXC_CAL_DL_SW_EN, host->reg_base + reg_off);
+ 
+@@ -852,6 +870,8 @@ static bool sunxi_mmc_timing_needs_tuning(struct sunxi_mmc_host *host,
+ 	case MMC_TIMING_UHS_SDR50:
+ 	case MMC_TIMING_UHS_SDR104:
+ 	case MMC_TIMING_MMC_HS200:
++	/* The command line still samples with the delay found in HS200 */
++	case MMC_TIMING_MMC_HS400:
+ 		return true;
+ 	default:
+ 		return false;
+@@ -866,7 +886,8 @@ static bool sunxi_mmc_timing_needs_threshold(struct mmc_ios *ios)
+ {
+ 	return ios->timing == MMC_TIMING_UHS_SDR50 ||
+ 	       ios->timing == MMC_TIMING_UHS_SDR104 ||
+-	       ios->timing == MMC_TIMING_MMC_HS200;
++	       ios->timing == MMC_TIMING_MMC_HS200 ||
++	       ios->timing == MMC_TIMING_MMC_HS400;
+ }
+ 
+ static void sunxi_mmc_set_read_threshold(struct sunxi_mmc_host *host,
+@@ -899,6 +920,48 @@ static void sunxi_mmc_set_sample_delay(struct sunxi_mmc_host *host, u32 delay)
+ 	mmc_writel(host, REG_SAMP_DL_REG, rval);
+ }
+ 
++static void sunxi_mmc_set_strobe_delay(struct sunxi_mmc_host *host, u32 delay)
++{
++	u32 rval = mmc_readl(host, REG_DS_DL_REG);
++
++	rval &= ~SDXC_DS_DL_SW;
++	rval |= FIELD_PREP(SDXC_DS_DL_SW, delay) | SDXC_DS_DL_SW_EN;
++	mmc_writel(host, REG_DS_DL_REG, rval);
++}
++
++/*
++ * In HS400 mode the data lines are latched by the data strobe of the card.
++ * The controller handles both edges on its own: the module clock runs at
++ * the card clock rate, and SDXC_DDR_MODE must stay clear.
++ */
++static void sunxi_mmc_set_hs400(struct sunxi_mmc_host *host,
++				struct mmc_ios *ios)
++{
++	bool hs400 = ios->timing == MMC_TIMING_MMC_HS400;
++	u32 rval;
++
++	/* Only set for a controller that is allowed to use the mode */
++	if (!(host->mmc->caps2 & MMC_CAP2_HS400))
++		return;
++
++	rval = mmc_readl(host, REG_CSDC);
++	rval &= ~SDXC_CRC_DET_PARA;
++	rval |= FIELD_PREP(SDXC_CRC_DET_PARA,
++			   hs400 ? SDXC_CRC_DET_PARA_HS400 :
++				   SDXC_CRC_DET_PARA_OTHER);
++	mmc_writel(host, REG_CSDC, rval);
++
++	rval = mmc_readl(host, REG_EDSD);
++	if (hs400)
++		rval |= SDXC_HS400_MODE;
++	else
++		rval &= ~SDXC_HS400_MODE;
++	mmc_writel(host, REG_EDSD, rval);
++
++	if (hs400)
++		sunxi_mmc_set_strobe_delay(host, host->strobe_delay);
++}
++
+ static int sunxi_mmc_clk_set_rate(struct sunxi_mmc_host *host,
+ 				  struct mmc_ios *ios)
+ {
+@@ -997,13 +1060,7 @@ static int sunxi_mmc_clk_set_rate(struct sunxi_mmc_host *host,
+ 			return ret;
+ 	}
+ 
+-	/*
+-	 * FIXME:
+-	 *
+-	 * In HS400 we'll also need to calibrate the data strobe
+-	 * signal. This should only happen on the MMC2 controller (at
+-	 * least on the A64).
+-	 */
++	sunxi_mmc_set_hs400(host, ios);
+ 
+ 	ret = sunxi_mmc_oclk_onoff(host, 1);
+ 	if (ret)
+@@ -1312,6 +1369,67 @@ static int sunxi_mmc_execute_tuning(struct mmc_host *mmc, u32 opcode)
+ 	return 0;
+ }
+ 
++#define SUNXI_MMC_STROBE_DELAYS		64
++#define SUNXI_MMC_STROBE_RETRIES	4
++
++static bool sunxi_mmc_test_strobe(struct mmc_card *card)
++{
++	unsigned int i;
++	u8 *ext_csd;
++
++	/* There is no tuning block in HS400, the CRC of the EXT_CSD tells */
++	for (i = 0; i < SUNXI_MMC_STROBE_RETRIES; i++) {
++		if (mmc_get_ext_csd(card, &ext_csd))
++			return false;
++		kfree(ext_csd);
++	}
++
++	return true;
++}
++
++static int sunxi_mmc_execute_hs400_tuning(struct mmc_host *mmc,
++					  struct mmc_card *card)
++{
++	struct sunxi_mmc_host *host = mmc_priv(mmc);
++	unsigned int delay, start = 0, len = 0, best_start = 0, best_len = 0;
++
++	host->tuning = true;
++
++	for (delay = 0; delay < SUNXI_MMC_STROBE_DELAYS; delay++) {
++		/* Kept in the host, a runtime resume has to restore it */
++		host->strobe_delay = delay;
++		sunxi_mmc_set_strobe_delay(host, delay);
++
++		if (sunxi_mmc_test_strobe(card)) {
++			if (!len)
++				start = delay;
++			len++;
++			if (len > best_len) {
++				best_len = len;
++				best_start = start;
++			}
++		} else {
++			len = 0;
++		}
++	}
++
++	host->tuning = false;
++
++	if (!best_len) {
++		host->strobe_delay = 0;
++		dev_err(mmc_dev(mmc), "no usable data strobe delay at %u Hz\n",
++			mmc->actual_clock);
++		return -EIO;
++	}
++
++	host->strobe_delay = best_start + best_len / 2;
++	dev_dbg(mmc_dev(mmc), "data strobe delay %u, window %u wide\n",
++		host->strobe_delay, best_len);
++	sunxi_mmc_set_strobe_delay(host, host->strobe_delay);
++
++	return 0;
++}
++
+ static const struct mmc_host_ops sunxi_mmc_ops = {
+ 	.request	 = sunxi_mmc_request,
+ 	.set_ios	 = sunxi_mmc_set_ios,
+@@ -1333,6 +1451,7 @@ static const struct mmc_host_ops sunxi_mmc_tuning_ops = {
+ 	.card_hw_reset	 = sunxi_mmc_hw_reset,
+ 	.card_busy	 = sunxi_mmc_card_busy,
+ 	.execute_tuning	 = sunxi_mmc_execute_tuning,
++	.execute_hs400_tuning = sunxi_mmc_execute_hs400_tuning,
+ };
+ 
+ static const struct sunxi_mmc_clk_delay sunxi_mmc_clk_delays[] = {
+@@ -1436,6 +1555,17 @@ static const struct sunxi_mmc_cfg sun55i_a523_cfg = {
+ 	.can_tune = true,
+ };
+ 
++static const struct sunxi_mmc_cfg sun60i_a733_cfg = {
++	.idma_des_size_bits = 13,
++	.idma_des_shift = 2,
++	.can_calibrate = true,
++	.mask_data0 = true,
++	.needs_new_timings = true,
++	.timings = sun55i_a523_timings,
++	.can_tune = true,
++	.can_hs400 = true,
++};
++
+ static const struct sunxi_mmc_cfg sun50i_a100_emmc_cfg = {
+ 	.idma_des_size_bits = 13,
+ 	.idma_des_shift = 2,
+@@ -1457,6 +1587,7 @@ static const struct of_device_id sunxi_mmc_of_match[] = {
+ 	{ .compatible = "allwinner,sun50i-a100-emmc", .data = &sun50i_a100_emmc_cfg },
+ 	{ .compatible = "allwinner,sun50i-h616-mmc", .data = &sun50i_h616_cfg },
+ 	{ .compatible = "allwinner,sun55i-a523-mmc", .data = &sun55i_a523_cfg },
++	{ .compatible = "allwinner,sun60i-a733-mmc", .data = &sun60i_a733_cfg },
+ 	{ /* sentinel */ }
+ };
+ MODULE_DEVICE_TABLE(of, sunxi_mmc_of_match);
+@@ -1700,8 +1831,10 @@ static int sunxi_mmc_probe(struct platform_device *pdev)
+ 		mmc->caps2 &= ~MMC_CAP2_HS200;
+ 	}
+ 
+-	/* TODO: This driver doesn't support HS400 mode yet */
+-	mmc->caps2 &= ~MMC_CAP2_HS400;
++	/* HS400 needs all 8 data lines, and there is no enhanced strobe yet */
++	if (!host->cfg->can_hs400 || !(mmc->caps & MMC_CAP_8_BIT_DATA))
++		mmc->caps2 &= ~MMC_CAP2_HS400;
++	mmc->caps2 &= ~MMC_CAP2_HS400_ES;
+ 
+ 	ret = sunxi_mmc_init_host(host);
+ 	if (ret)
+-- 
+2.43.0
+
