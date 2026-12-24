@@ -96,16 +96,20 @@ two builds of the 6.18 module with that interface did on 2026-12-18.
 that sit together, open a session over SSH and run:
 
 ```sh
-echo 0 | sudo tee /sys/class/gpio/gpio40/value    # PB8 low, as 7.3 leaves it
-lsusb                                             # the hub is 1a40:0101; try the keyboard
-echo 1 | sudo tee /sys/class/gpio/gpio40/value    # back
+cd /sys/bus/platform/drivers/reg-fixed-voltage
+ls | grep hub                                  # usb-hub-power, or regulator-usb-hub-power
+echo usb-hub-power | sudo tee unbind           # the 6.18 device tree holds PB8 with this regulator
+gpiodetect                                     # package gpiod; take the chip labelled 2000000.pinctrl
+sudo gpioset -c gpiochipN 40=0                 # PB8 low, as 7.3 leaves it; runs until Ctrl+C
+lsusb                                          # in a second session: the hub is 1a40:0101; try the keyboard
 ```
+
+Reboot to go back.
 
 Expected: nothing changes. The schematic powers the hub from 3.3 V without a GPIO, and the Trixie log of this board shows
 the hub found by a kernel whose device tree does not use PB8. If the hub does drop out, do not install: remove
 `speaker_amp`, its `aux-devs`, widgets and routes from the board DTS, and add
-`enable-active-high; gpio = <&pio 1 8 GPIO_ACTIVE_HIGH>;` to the hub supply (`vcc5v-usb20`). If `gpio40` is not there,
-the 6.18 device tree holds the pin: check `/sys/kernel/debug/gpio` first. On 7.3, disable `a733-board-init.service`: it drives the same pin.
+`enable-active-high; gpio = <&pio 1 8 GPIO_ACTIVE_HIGH>;` to the hub supply (`vcc5v-usb20`). On 7.3, disable `a733-board-init.service`: it drives the same pin.
 
 
 Boot with the 6.18 entry still in GRUB. Then, in this order: boot and NVMe, HDMI, Ethernet, WiFi, GPU, HDMI audio,
