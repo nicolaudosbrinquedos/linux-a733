@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 18:30:46 +0000
+Subject: [PATCH] arm64: defconfig: orangepi4pro: room for the UARTs of the
+ header
+
+UART7 and UART8 have the aliases serial7 and serial8. With the default of
+four ports they appear as ttyS2 or ttyS3 instead of ttyS7 and ttyS8.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ arch/arm64/configs/orangepi4pro_defconfig | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/arch/arm64/configs/orangepi4pro_defconfig b/arch/arm64/configs/orangepi4pro_defconfig
+index 1fb68f297..cfc607de2 100644
+--- a/arch/arm64/configs/orangepi4pro_defconfig
++++ b/arch/arm64/configs/orangepi4pro_defconfig
+@@ -425,6 +425,8 @@ CONFIG_INPUT_RK805_PWRKEY=m
+ CONFIG_SERIO_AMBAKMI=y
+ # CONFIG_LEGACY_PTYS is not set
+ CONFIG_SERIAL_8250=y
++CONFIG_SERIAL_8250_NR_UARTS=9
++CONFIG_SERIAL_8250_RUNTIME_UARTS=9
+ CONFIG_SERIAL_8250_CONSOLE=y
+ CONFIG_SERIAL_8250_PCI=m
+ CONFIG_SERIAL_8250_EXAR=m
+-- 
+2.43.0
+

@@ -3,9 +3,8 @@
 Linux 7.3.11 with everything the board has: the port of this repository's 6.18 kernel, plus the cameras and the MIPI
 display, which 6.18 did not have. For Ubuntu 26.04 through the edk2-a733 firmware.
 
-**Status: everything in this directory compiles (kernel, modules, WiFi, device tree, overlays). Nothing has run on the board yet.**
-Patches `0001` to `0026` built without errors (kernel, modules, device tree, overlays, WiFi). Of the later ones, only the
-device tree and the overlays went through `dtc` and `fdtoverlay`. The 6.18 kernel in the parent directory stays the tested one.
+**Status: kernel, modules, WiFi, device tree and the 21 overlays compile without errors. Nothing has run on the board yet.**
+The 6.18 kernel in the parent directory stays the tested one.
 
 ```sh
 sudo apt install build-essential gcc-aarch64-linux-gnu flex bison bc libssl-dev libelf-dev device-tree-compiler git
@@ -18,10 +17,12 @@ sudo apt install build-essential gcc-aarch64-linux-gnu flex bison bc libssl-dev 
 | Path | What |
 |---|---|
 | `build.sh` | Fetches the pinned sources, applies the patches, checks the resulting tree hash, builds |
-| `patches/armbian/` | The A733 series of [armbian/build](https://github.com/armbian/build) at `3342199` (`sun60iw2-7.3`), in the order of `series` |
-| `patches/a733/` | Our patches on top: board device tree, overlays, `orangepi4pro_defconfig`, vendor drivers, fixes |
+| `PATCHES.md` | Every patch: what it is for, where it comes from, and where the 6.18 patches went |
+| `patches/armbian/` | The A733 series of [armbian/build](https://github.com/armbian/build) at `3342199` (`sun60iw2-7.3`), in the order of `series`: 237 of its 238 patches |
+| `patches/a733/` | Our 50 patches on top: board device tree, overlays, `orangepi4pro_defconfig`, vendor drivers, fixes |
 | `aic8800/` | WiFi driver: the patches used from the driver's own repository (`series`) and one of ours |
 | `merge-dtb.sh` | Merges overlays into the board DTB; the firmware does not apply overlays |
+| `userspace/` | Xorg configuration and udev rule for the new display driver; they also work with 6.18 |
 
 One Armbian patch is left out: `0236-pinctrl-sunxi-a733-use-adaptive-voltage`. It sets the pin voltage mode to `10`,
 while the A733 manual (18.14.6.1) and mainline (`04b93ac5f082`, tested on an Orange Pi 4 Pro) use `01` for automatic.
@@ -40,6 +41,7 @@ while the A733 manual (18.14.6.1) and mainline (`04b93ac5f082`, tested on an Ora
 | GPU | drm/imagination, 1008 MHz at 800 mV |
 | NPU | etnaviv |
 | WiFi and Bluetooth | aic8800, out of tree |
+| Ethernet and Bluetooth addresses | From the chip ID, as in the vendor driver, so they stay the ones of 6.18 (`0048`) |
 | Crypto engine, hardware RNG | sun8i-ce, extended here (AES and 3DES in CBC and ECB, MD5, SHA1, SHA2) |
 
 `0027` to `0030` are the kernel changes of the `rdp-vulkan` branch, ported from 6.18: GPU timestamps, timeline syncobj in
@@ -50,6 +52,7 @@ unchanged, they use the same kernel interface.
 
 Everything on the 40-pin header is off in the base DTB, as on the vendor image. One overlay per function:
 `i2c0` `i2c1` `i2c2` `i2c3` `spi3` `uart7` `uart8` `pwm0` `pwm2` `pwm3` `pwm4` `pwm5` `pwm6` `pwm7` `spwm2`.
+`spi3` uses the pins of `i2c2` and `i2c3`: choose one or the other.
 
 | Overlay | Note |
 |---|---|
@@ -81,11 +84,43 @@ SoC manual lists function 3 of PB0 as UART0-TX, and the schematic agrees. PB9/PB
 A7Z, the Zero 3W, the Zero 4 and the Sige6, and in the generic `sys_config_orangepi.fex`. The Armbian U-Boot patch `0032`
 started from PB0/PB1 with function 2, which is UART2: a wrong function, not wrong pins.
 
-## Kernel command line and user space
+## Installing next to 6.18
 
-The Armbian port sets `clk_ignore_unused swiotlb=65536 coherent_pool=2M` and
-`usb-storage.quirks=0x2537:0x1066:u,0x2537:0x1068:u`. These are not built in: compare them with the GRUB entry of the 6.18
-kernel before the first boot.
+6.18 stays the default entry. Do the USB hub test below first, while 6.18 is running. As root, from this directory after
+`build.sh`:
+
+```sh
+install -m 644 work/out/arch/arm64/boot/Image /boot/efi/vmlinuz-73
+install -m 644 work/dtb/sun60i-a733-orangepi-4-pro.dtb /boot/efi/opi4pro-73.dtb   # or the output of merge-dtb.sh
+cp -a work/modules/lib/modules/7.3.11-a733 /usr/lib/modules/
+install -m 644 userspace/62-a733-display.rules /etc/udev/rules.d/
+install -m 644 userspace/20-a733-display.conf /etc/X11/xorg.conf.d/                # replaces the file of the image
+udevadm control --reload && udevadm trigger --subsystem-match=drm
+ls -l /dev/dri/a733-display                                                        # must exist before Xorg restarts
+```
+
+From the prebuilt files, unpack the modules with `tar -C /usr -xf modules-7.3.11-a733.tar.xz`. Never use `-C /`: `/lib` is a
+link to `/usr/lib` on Ubuntu.
+
+Add this entry **after** the existing one, with the same `root=` value, to both `/boot/efi/boot/grub/grub.cfg` and
+`/boot/efi/EFI/BOOT/grub.cfg`:
+
+```
+menuentry "Ubuntu - Linux 7.3 (test)" {
+    linux /vmlinuz-73 root=PARTUUID=<your PARTUUID> rootwait rootfstype=ext4 console=tty1 console=ttyS0,115200 earlycon=uart8250,mmio32,0x02500000 clk_ignore_unused pd_ignore_unused regulator_ignore_unused video=HDMI-A-1:e
+    devicetree /opi4pro-73.dtb
+}
+```
+
+These are the parameters of the 6.18 entry. No initrd is needed: NVMe, SD, USB storage and ext4 are built in. `schedutil`
+is the default governor. The Armbian port also passes `swiotlb=65536 coherent_pool=2M` and
+`usb-storage.quirks=0x2537:0x1066:u,0x2537:0x1068:u`; the 6.18 entry never needed them, so add them only for DMA allocation
+errors or for a drive with that USB ID.
+
+These parts of the 6.18 installation serve 7.3 without changes: GPU firmware (`/usr/lib/firmware/powervr`), WiFi firmware
+(`/usr/lib/firmware/aic8800d80`), Mesa, Bluetooth service, Ethernet LED script. Disable `a733-board-init.service` for 7.3: it drives PB8.
+
+## User space
 
 `powervr.timestamps=0` hides the GPU timestamps from Mesa. Use it if EGL fails with "failed to create dri2 screen", as
 two builds of the 6.18 module with that interface did on 2026-12-18.
@@ -113,10 +148,10 @@ Reboot to go back.
 Expected: nothing changes. The schematic powers the hub from 3.3 V without a GPIO, and the Trixie log of this board shows
 the hub found by a kernel whose device tree does not use PB8. If the hub does drop out, do not install: remove
 `speaker_amp`, its `aux-devs`, widgets and routes from the board DTS, and add
-`enable-active-high; gpio = <&pio 1 8 GPIO_ACTIVE_HIGH>;` to the hub supply (`vcc5v-usb20`). On 7.3, disable `a733-board-init.service`: it drives the same pin.
+`enable-active-high; gpio = <&pio 1 8 GPIO_ACTIVE_HIGH>;` to the hub supply (`vcc5v-usb20`).
 
-
-Boot with the 6.18 entry still in GRUB. Then, in this order: boot and NVMe, HDMI, Ethernet, WiFi, GPU, HDMI audio,
+Boot with the 6.18 entry still in GRUB. Then, in this order: boot and NVMe, HDMI, Ethernet (the same
+address as on 6.18, also after a second boot), WiFi, Bluetooth, GPU, HDMI audio,
 speaker and headphones, Cedar, NPU, panel, cameras. The camera image processing (exposure, white balance) runs in an Allwinner user space
 library that is not part of the kernel.
 
@@ -131,5 +166,6 @@ library that is not part of the kernel.
 | PCIe WAKE# | PD21, from the SoC datasheet and the vendor device tree. The manual of the board does not list it. Not tested on the board |
 | Crypto engine | Written from the user manual and the vendor driver. Run the kernel self-tests on the board before relying on it |
 | GPU timestamps | On 6.18 the interface broke EGL on this board and the cause is unknown. Check that `glxinfo -B` names the PowerVR before anything else |
+| Shared buffers | drm/imagination attaches no fences to buffers shared between processes, in 7.3 and 7.4 alike. Same behaviour as on 6.18 |
 | Speaker | The amplifier (AW8735, PB8) is new here as an amplifier. Off by default: `Speaker` in the mixer |
 | Headset button | Its contact is readable as an ADC voltage (channel 4), not as a key |

@@ -1,0 +1,216 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 18:27:41 +0000
+Subject: [PATCH] soc: sunxi: derive the network addresses from the chip ID
+
+The Orange Pi 4 Pro stores no MAC address. The vendor kernel hashes the chip
+ID and hands the result to Ethernet and, through /sys/class/addr_mgt, to the
+script that programs the Bluetooth address. Without it Ethernet gets a new
+random address on each boot and every board has the same Bluetooth address.
+
+Port the derivation of the vendor sunxi-addr driver on top of the kernel
+SHA-256 and nvmem, so that boards keep the addresses they have on 6.18.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/soc/sunxi/Kconfig      |  11 +++
+ drivers/soc/sunxi/Makefile     |   1 +
+ drivers/soc/sunxi/sunxi_addr.c | 157 +++++++++++++++++++++++++++++++++
+ 3 files changed, 169 insertions(+)
+ create mode 100644 drivers/soc/sunxi/sunxi_addr.c
+
+diff --git a/drivers/soc/sunxi/Kconfig b/drivers/soc/sunxi/Kconfig
+index 8aecbc9b1..ed0417f74 100644
+--- a/drivers/soc/sunxi/Kconfig
++++ b/drivers/soc/sunxi/Kconfig
+@@ -19,3 +19,14 @@ config SUNXI_SRAM
+ 	  Say y here to enable the SRAM controller support. This
+ 	  device is responsible on mapping the SRAM in the sunXi SoCs
+ 	  whether to the CPU/DMA, or to the devices.
++
++config SUNXI_ADDR
++	bool "Network addresses from the Allwinner chip ID"
++	depends on ARCH_SUNXI || COMPILE_TEST
++	depends on NVMEM && OF
++	select CRYPTO_LIB_SHA256
++	help
++	  Say y to derive the WiFi, Bluetooth and Ethernet addresses of a
++	  board from the chip ID of its SoC, with the same result as the
++	  vendor kernel. Without it Ethernet gets a random address on each
++	  boot when the firmware does not provide one.
+diff --git a/drivers/soc/sunxi/Makefile b/drivers/soc/sunxi/Makefile
+index 549159571..c070e180a 100644
+--- a/drivers/soc/sunxi/Makefile
++++ b/drivers/soc/sunxi/Makefile
+@@ -1,3 +1,4 @@
+ # SPDX-License-Identifier: GPL-2.0-only
+ obj-$(CONFIG_SUNXI_MBUS) +=	sunxi_mbus.o
+ obj-$(CONFIG_SUNXI_SRAM) +=	sunxi_sram.o
++obj-$(CONFIG_SUNXI_ADDR) +=	sunxi_addr.o
+diff --git a/drivers/soc/sunxi/sunxi_addr.c b/drivers/soc/sunxi/sunxi_addr.c
+new file mode 100644
+index 000000000..ec1c16b25
+--- /dev/null
++++ b/drivers/soc/sunxi/sunxi_addr.c
+@@ -0,0 +1,157 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * Network addresses derived from the SoC chip ID
++ *
++ * The board has no storage with addresses assigned to it. The vendor driver
++ * (Copyright (c) Allwinner Technology Co., Ltd.) hashes the 16-byte chip ID
++ * with SHA-256 and cuts the result into the WiFi, Bluetooth and Ethernet
++ * addresses. Produce the same values, so a board keeps its addresses.
++ *
++ * Consumers in the kernel read them as nvmem cells. The Bluetooth address is
++ * programmed by user space, which reads /sys/class/addr_mgt/addr_bt.
++ */
++
++#include <crypto/sha2.h>
++#include <linux/device/class.h>
++#include <linux/etherdevice.h>
++#include <linux/mod_devicetable.h>
++#include <linux/module.h>
++#include <linux/nvmem-consumer.h>
++#include <linux/nvmem-provider.h>
++#include <linux/platform_device.h>
++#include <linux/slab.h>
++#include <linux/string.h>
++#include <linux/sysfs.h>
++
++#define SUNXI_CHIPID_LEN	16
++
++enum {
++	SUNXI_ADDR_WIFI,
++	SUNXI_ADDR_BT,
++	SUNXI_ADDR_ETH,
++	SUNXI_ADDR_NUM
++};
++
++/* Written once in probe, before the class and the nvmem device exist */
++static u8 sunxi_addrs[SUNXI_ADDR_NUM][ETH_ALEN];
++
++static ssize_t addr_wifi_show(const struct class *class,
++			      const struct class_attribute *attr, char *buf)
++{
++	return sysfs_emit(buf, "%pM\n", sunxi_addrs[SUNXI_ADDR_WIFI]);
++}
++static CLASS_ATTR_RO(addr_wifi);
++
++static ssize_t addr_bt_show(const struct class *class,
++			    const struct class_attribute *attr, char *buf)
++{
++	return sysfs_emit(buf, "%pM\n", sunxi_addrs[SUNXI_ADDR_BT]);
++}
++static CLASS_ATTR_RO(addr_bt);
++
++static ssize_t addr_eth_show(const struct class *class,
++			     const struct class_attribute *attr, char *buf)
++{
++	return sysfs_emit(buf, "%pM\n", sunxi_addrs[SUNXI_ADDR_ETH]);
++}
++static CLASS_ATTR_RO(addr_eth);
++
++static struct attribute *sunxi_addr_class_attrs[] = {
++	&class_attr_addr_wifi.attr,
++	&class_attr_addr_bt.attr,
++	&class_attr_addr_eth.attr,
++	NULL
++};
++ATTRIBUTE_GROUPS(sunxi_addr_class);
++
++static const struct class sunxi_addr_class = {
++	.name = "addr_mgt",
++	.class_groups = sunxi_addr_class_groups,
++};
++
++static int sunxi_addr_nvmem_read(void *priv, unsigned int offset, void *val,
++				 size_t bytes)
++{
++	memcpy(val, (u8 *)sunxi_addrs + offset, bytes);
++
++	return 0;
++}
++
++static void sunxi_addr_class_unregister(void *data)
++{
++	class_unregister(&sunxi_addr_class);
++}
++
++static int sunxi_addr_probe(struct platform_device *pdev)
++{
++	struct nvmem_config config = {
++		.dev = &pdev->dev,
++		.name = "sunxi-addr",
++		.id = NVMEM_DEVID_NONE,
++		.owner = THIS_MODULE,
++		.read_only = true,
++		.root_only = true,
++		.size = sizeof(sunxi_addrs),
++		.word_size = 1,
++		.stride = 1,
++		.reg_read = sunxi_addr_nvmem_read,
++	};
++	struct device *dev = &pdev->dev;
++	u8 hash[SHA256_DIGEST_SIZE];
++	struct nvmem_cell *cell;
++	size_t len;
++	u8 *id;
++	int ret;
++
++	cell = devm_nvmem_cell_get(dev, "chipid");
++	if (IS_ERR(cell))
++		return dev_err_probe(dev, PTR_ERR(cell), "no chip ID cell\n");
++
++	id = nvmem_cell_read(cell, &len);
++	if (IS_ERR(id))
++		return dev_err_probe(dev, PTR_ERR(id),
++				     "failed to read the chip ID\n");
++
++	if (len != SUNXI_CHIPID_LEN || !memchr_inv(id, 0x00, len) ||
++	    !memchr_inv(id, 0xff, len)) {
++		kfree(id);
++		return dev_err_probe(dev, -EINVAL, "invalid chip ID\n");
++	}
++
++	sha256(id, len, hash);
++	kfree(id);
++
++	memcpy(sunxi_addrs, hash, sizeof(sunxi_addrs));
++	/* As the vendor driver does: globally administered, unicast */
++	sunxi_addrs[SUNXI_ADDR_WIFI][0] &= 0xfc;
++	sunxi_addrs[SUNXI_ADDR_ETH][0] &= 0xfc;
++
++	ret = class_register(&sunxi_addr_class);
++	if (ret)
++		return ret;
++
++	ret = devm_add_action_or_reset(dev, sunxi_addr_class_unregister, NULL);
++	if (ret)
++		return ret;
++
++	return PTR_ERR_OR_ZERO(devm_nvmem_register(dev, &config));
++}
++
++static const struct of_device_id sunxi_addr_of_match[] = {
++	{ .compatible = "allwinner,sunxi-addr_mgt" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, sunxi_addr_of_match);
++
++static struct platform_driver sunxi_addr_driver = {
++	.probe	= sunxi_addr_probe,
++	.driver	= {
++		.name			= "sunxi-addr",
++		.of_match_table		= sunxi_addr_of_match,
++		.suppress_bind_attrs	= true,
++	},
++};
++builtin_platform_driver(sunxi_addr_driver);
++
++MODULE_DESCRIPTION("Allwinner network addresses from the chip ID");
++MODULE_LICENSE("GPL");
+-- 
+2.43.0
+
