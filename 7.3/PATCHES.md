@@ -5,65 +5,65 @@
 | [Our patches](#our-patches) (`patches/a733/`) | 50 of 50 | Compiled; not run on the board |
 | [Armbian A733 series](#armbian-series) (`patches/armbian/`) | 237 of 238 | Compiled; not run on the Orange Pi 4 Pro |
 | [WiFi driver aic8800](#wifi-driver-aic8800) | 32 of the package plus 1 of ours | Compiled; not run on the board |
-| [Mesa 26.3.1](#mesa) (`../mesa/`) | 15 of 15 | In use on the board with 6.18; not run with 7.3 |
-| [Mesa for the NPU](#mesa) (`../mesa/npu/`) | 17 of 17 | In use on the board with 6.18; not run with 7.3 |
+| [Mesa 26.3.1](#mesa) (`../mesa/`) | 15 of 15 | Ran on the board with 6.18; not run with 7.3 |
+| [Mesa for the NPU](#mesa) (`../mesa/npu/`) | 17 of 17 | Ran on the board with 6.18; not run with 7.3 |
 
 ## Our patches
 
-"6.18" means that the same function already runs on the board with 6.18, through this code or through the vendor driver.
+"6.18" means that the function was tested on the board with 6.18, with this code or with the vendor driver. A dash means that no test is on record.
 
-| Patch | What it is for | Origin | Known from |
+| Patch | What it is for | Origin | Tested with |
 |---|---|---|---|
-| [`0001`](patches/a733/0001-dmaengine-sun6i-route-the-A733-channel-interrupts-to.patch) | Audio and other DMA: channel interrupts reach the ARM cores | Allwinner BSP values | new here |
+| [`0001`](patches/a733/0001-dmaengine-sun6i-route-the-A733-channel-interrupts-to.patch) | Audio and other DMA: channel interrupts reach the ARM cores | Allwinner BSP values | – |
 | [`0002`](patches/a733/0002-net-stmmac-dwmac-sun55i-support-an-external-TX-clock.patch) | Ethernet: 125 MHz clock from the PHY | Allwinner BSP behaviour | 6.18 |
-| [`0003`](patches/a733/0003-Input-axp20x-pek-add-the-power-key-of-the-AXP318W.patch) | Power button | AXP318W datasheet, vendor DTS | new here |
+| [`0003`](patches/a733/0003-Input-axp20x-pek-add-the-power-key-of-the-AXP318W.patch) | Power button | AXP318W datasheet, vendor DTS | – |
 | [`0004`](patches/a733/0004-drm-etnaviv-A733-NPU-use-the-feature-words-tested-on.patch) | NPU: feature words tested on this board | our 6.18 `0026` | 6.18 |
-| [`0005`](patches/a733/0005-usb-typec-displayport-prefer-pin-assignment-D-DP-USB.patch) | USB-C: prefer DisplayPort plus USB 3 (other A733 boards) | our 6.18 `0029` | 6.18 |
-| [`0006`](patches/a733/0006-pinctrl-sunxi-a733-do-not-switch-the-mux-to-read-IRQ.patch) | SD card detection keeps working | mainline `a256b8c8083e` | new here |
-| [`0007`](patches/a733/0007-pinctrl-sunxi-use-automatic-voltage-detection-on-A73.patch) | Automatic pin voltage; replaces Armbian `0236` | mainline `04b93ac5f082` | new here |
+| [`0005`](patches/a733/0005-usb-typec-displayport-prefer-pin-assignment-D-DP-USB.patch) | USB-C: prefer DisplayPort plus USB 3 (other A733 boards) | our 6.18 `0029` | – |
+| [`0006`](patches/a733/0006-pinctrl-sunxi-a733-do-not-switch-the-mux-to-read-IRQ.patch) | SD card detection keeps working | mainline `a256b8c8083e` | – |
+| [`0007`](patches/a733/0007-pinctrl-sunxi-use-automatic-voltage-detection-on-A73.patch) | Automatic pin voltage; replaces Armbian `0236` | mainline `04b93ac5f082` | – |
 | [`0008`](patches/a733/0008-iommu-add-the-vendor-driver-for-the-Allwinner-A733-I.patch) | IOMMU for Cedar, cameras, G2D, deinterlacer | Allwinner BSP | 6.18 |
 | [`0009`](patches/a733/0009-media-sunxi-add-the-vendor-video-engine-driver-Cedar.patch) | Cedar: video decoder and encoder | Allwinner BSP | 6.18 |
-| [`0010`](patches/a733/0010-clk-sunxi-ng-a733-keep-the-clocks-the-vendor-kernel-.patch) | Clocks that must stay on | Allwinner BSP | new here |
-| [`0011`](patches/a733/0011-arm64-dts-allwinner-a733-add-VE-IOMMU-I2S3-4-idle-st.patch) | SoC nodes: Cedar, IOMMU, I2S, idle states, PMU | Allwinner BSP, SoC manual | new here |
-| [`0012`](patches/a733/0012-arm64-dts-allwinner-add-Orange-Pi-4-Pro.patch) | Board device tree | our 6.18 DTS, board manual | new here |
-| [`0013`](patches/a733/0013-arm64-configs-add-orangepi4pro_defconfig.patch) | Kernel configuration `orangepi4pro_defconfig` | our 6.18 config, Ubuntu config | new here |
-| [`0014`](patches/a733/0014-pwm-sunxi-add-the-Allwinner-BSP-PWM-driver.patch) | PWM on the 40-pin header | Allwinner BSP | new here |
-| [`0015`](patches/a733/0015-media-sunxi-add-the-Allwinner-BSP-camera-driver-VIN.patch) | Cameras IMX219 and OV13850 (VIN) | Allwinner BSP | new here |
-| [`0016`](patches/a733/0016-arm64-orangepi-4-pro-drop-the-RTC-build-PWM-cameras-.patch) | Drop the RTC; build PWM, cameras, MIPI PHY | board manual | new here |
-| [`0017`](patches/a733/0017-phy-allwinner-sun6i-mipi-dphy-add-the-A733.patch) | MIPI display: PHY | Allwinner BSP | new here |
-| [`0018`](patches/a733/0018-clk-sunxi-ng-de2-a733-route-display-1-to-TCON-LCD1.patch) | MIPI display: routing of display 1 | Allwinner BSP | new here |
-| [`0019`](patches/a733/0019-drm-sun4i-add-MIPI-DSI-output-for-the-A733.patch) | MIPI display: DSI output | Allwinner BSP | new here |
-| [`0020`](patches/a733/0020-drm-panel-ilitek-ili9881c-add-the-Orange-Pi-10.1-inc.patch) | MIPI display: 10.1 inch panel | Orange Pi BSP | new here |
-| [`0021`](patches/a733/0021-clk-sunxi-ng-a733-add-the-last-two-CSI-parents.patch) | Cameras: the last two clock parents | Allwinner BSP, SoC manual | new here |
-| [`0022`](patches/a733/0022-arm64-configs-orangepi4pro-build-the-MIPI-panel-driv.patch) | Configuration: panel driver | ours | new here |
-| [`0023`](patches/a733/0023-arm64-dts-orangepi-4-pro-header-display-cameras-eMMC.patch) | Overlays: header, display, cameras, eMMC, USB device | board manual, vendor DTS | new here |
-| [`0024`](patches/a733/0024-media-sunxi-vin-Fix-module-link-errors-on-7.3.patch) | Cameras: link errors on 7.3 | ours | new here |
-| [`0025`](patches/a733/0025-clk-sunxi-ng-de2-Hold-the-A733-display-system-reset.patch) | Display: hold the system reset | Allwinner BSP | new here |
-| [`0026`](patches/a733/0026-media-sunxi-Add-the-A733-G2D-and-deinterlacer-vendor.patch) | G2D and deinterlacer | Allwinner BSP | new here |
+| [`0010`](patches/a733/0010-clk-sunxi-ng-a733-keep-the-clocks-the-vendor-kernel-.patch) | Clocks that must stay on | Allwinner BSP | – |
+| [`0011`](patches/a733/0011-arm64-dts-allwinner-a733-add-VE-IOMMU-I2S3-4-idle-st.patch) | SoC nodes: Cedar, IOMMU, I2S, idle states, PMU | Allwinner BSP, SoC manual | – |
+| [`0012`](patches/a733/0012-arm64-dts-allwinner-add-Orange-Pi-4-Pro.patch) | Board device tree | our 6.18 DTS, board manual | – |
+| [`0013`](patches/a733/0013-arm64-configs-add-orangepi4pro_defconfig.patch) | Kernel configuration `orangepi4pro_defconfig` | our 6.18 config, Ubuntu config | – |
+| [`0014`](patches/a733/0014-pwm-sunxi-add-the-Allwinner-BSP-PWM-driver.patch) | PWM on the 40-pin header | Allwinner BSP | – |
+| [`0015`](patches/a733/0015-media-sunxi-add-the-Allwinner-BSP-camera-driver-VIN.patch) | Cameras IMX219 and OV13850 (VIN) | Allwinner BSP | – |
+| [`0016`](patches/a733/0016-arm64-orangepi-4-pro-drop-the-RTC-build-PWM-cameras-.patch) | Drop the RTC; build PWM, cameras, MIPI PHY | board manual | – |
+| [`0017`](patches/a733/0017-phy-allwinner-sun6i-mipi-dphy-add-the-A733.patch) | MIPI display: PHY | Allwinner BSP | – |
+| [`0018`](patches/a733/0018-clk-sunxi-ng-de2-a733-route-display-1-to-TCON-LCD1.patch) | MIPI display: routing of display 1 | Allwinner BSP | – |
+| [`0019`](patches/a733/0019-drm-sun4i-add-MIPI-DSI-output-for-the-A733.patch) | MIPI display: DSI output | Allwinner BSP | – |
+| [`0020`](patches/a733/0020-drm-panel-ilitek-ili9881c-add-the-Orange-Pi-10.1-inc.patch) | MIPI display: 10.1 inch panel | Orange Pi BSP | – |
+| [`0021`](patches/a733/0021-clk-sunxi-ng-a733-add-the-last-two-CSI-parents.patch) | Cameras: the last two clock parents | Allwinner BSP, SoC manual | – |
+| [`0022`](patches/a733/0022-arm64-configs-orangepi4pro-build-the-MIPI-panel-driv.patch) | Configuration: panel driver | ours | – |
+| [`0023`](patches/a733/0023-arm64-dts-orangepi-4-pro-header-display-cameras-eMMC.patch) | Overlays: header, display, cameras, eMMC, USB device | board manual, vendor DTS | – |
+| [`0024`](patches/a733/0024-media-sunxi-vin-Fix-module-link-errors-on-7.3.patch) | Cameras: link errors on 7.3 | ours | – |
+| [`0025`](patches/a733/0025-clk-sunxi-ng-de2-Hold-the-A733-display-system-reset.patch) | Display: hold the system reset | Allwinner BSP | – |
+| [`0026`](patches/a733/0026-media-sunxi-Add-the-A733-G2D-and-deinterlacer-vendor.patch) | G2D and deinterlacer | Allwinner BSP | – |
 | [`0027`](patches/a733/0027-drm-imagination-GPU-timestamp-buffers-and-per-job-PR.patch) | GPU timestamps | our `rdp-vulkan` branch | 6.18 |
 | [`0028`](patches/a733/0028-drm-sun4i-advertise-DRM-syncobj-and-timeline-syncobj.patch) | Display: syncobj, needed for RDP | our `rdp-vulkan` branch | 6.18 |
 | [`0029`](patches/a733/0029-PCI-dwc-sun60i-a733-reset-the-endpoint-and-retrain-o.patch) | PCIe: NVMe found on a cold start | our `rdp-vulkan` branch | 6.18 |
 | [`0030`](patches/a733/0030-workqueue-guard-NULL-task-in-kick_pool.patch) | Workqueue: guard against a NULL task | our `rdp-vulkan` branch | 6.18 |
-| [`0031`](patches/a733/0031-arm64-configs-orangepi4pro-game-controllers-systemd-.patch) | Configuration: game controllers, systemd | our 6.18 config | new here |
-| [`0032`](patches/a733/0032-crypto-sun8i-ce-Add-the-Allwinner-A733.patch) | Crypto engine and hardware RNG | SoC manual, Allwinner BSP | new here |
-| [`0033`](patches/a733/0033-arm64-dts-orangepi-4-pro-Answer-the-audit-of-the-dev.patch) | Device tree corrections | audit against manual and vendor DTS | new here |
-| [`0034`](patches/a733/0034-arm64-configs-orangepi4pro-more-HID-drivers-crypto-e.patch) | Configuration: more HID, crypto engine | ours | new here |
-| [`0035`](patches/a733/0035-pinctrl-sunxi-a733-Let-the-MMC-core-select-the-volta.patch) | SD card: 3.3 V to 1.8 V switch | SoC manual 18.14.6.3 | new here |
-| [`0036`](patches/a733/0036-cpufreq-sun60i-Scale-the-DSU-of-the-Allwinner-A733.patch) | Cache and interconnect clock follows the CPU | Orange Pi 6.6 BSP | new here |
-| [`0037`](patches/a733/0037-arm64-dts-allwinner-orange-pi-4-pro-UHS-SD-fast-eMMC.patch) | Fast SD, eMMC and WiFi; PCIe WAKE# | vendor DTS, vendor kernel log | new here |
-| [`0038`](patches/a733/0038-mmc-sunxi-Support-HS400-on-the-Allwinner-A733.patch) | eMMC HS400 | Orange Pi 6.6 BSP | new here |
-| [`0039`](patches/a733/0039-arm64-dts-allwinner-orange-pi-4-pro-Add-an-HS400-ove.patch) | HS400 overlay, off by default | ours | new here |
-| [`0040`](patches/a733/0040-media-sunxi-vin-Do-not-oops-without-a-negotiated-for.patch) | Cameras: no crash without a format | Armbian vendor patch `0007` | new here |
-| [`0041`](patches/a733/0041-drm-imagination-Add-a-parameter-to-turn-GPU-timestam.patch) | `powervr.timestamps=0` turns the GPU timestamps off | ours | new here |
-| [`0042`](patches/a733/0042-arm64-dts-allwinner-a733-Add-the-USB0-device-control.patch) | Blue USB port as a device (adb) | Allwinner BSP | new here |
-| [`0043`](patches/a733/0043-arm64-dts-allwinner-orange-pi-4-pro-Follow-the-schem.patch) | Device tree follows the schematic | schematic V1.3.2 | new here |
-| [`0044`](patches/a733/0044-arm64-configs-orangepi4pro-AppArmor-first-options-of.patch) | Configuration: AppArmor and about 200 options | Armbian configuration | new here |
-| [`0045`](patches/a733/0045-arm64-dts-allwinner-orange-pi-4-pro-Add-the-GPADC-an.patch) | ADC and headset contact | schematic V1.3.2 | new here |
-| [`0046`](patches/a733/0046-drm-sun4i-a733-hdmi-phy-calculate-the-PLL-for-clocks.patch) | HDMI: modes the table lacks, such as 1366x768 | Allwinner BSP, our U-Boot fix | new here |
-| [`0047`](patches/a733/0047-arm64-defconfig-orangepi4pro-enable-the-dummy-sound-.patch) | Configuration: dummy sound card | our 6.6 config | new here |
+| [`0031`](patches/a733/0031-arm64-configs-orangepi4pro-game-controllers-systemd-.patch) | Configuration: game controllers, systemd | our 6.18 config | – |
+| [`0032`](patches/a733/0032-crypto-sun8i-ce-Add-the-Allwinner-A733.patch) | Crypto engine and hardware RNG | SoC manual, Allwinner BSP | – |
+| [`0033`](patches/a733/0033-arm64-dts-orangepi-4-pro-Answer-the-audit-of-the-dev.patch) | Device tree corrections | audit against manual and vendor DTS | – |
+| [`0034`](patches/a733/0034-arm64-configs-orangepi4pro-more-HID-drivers-crypto-e.patch) | Configuration: more HID, crypto engine | ours | – |
+| [`0035`](patches/a733/0035-pinctrl-sunxi-a733-Let-the-MMC-core-select-the-volta.patch) | SD card: 3.3 V to 1.8 V switch | SoC manual 18.14.6.3 | – |
+| [`0036`](patches/a733/0036-cpufreq-sun60i-Scale-the-DSU-of-the-Allwinner-A733.patch) | Cache and interconnect clock follows the CPU | Orange Pi 6.6 BSP | – |
+| [`0037`](patches/a733/0037-arm64-dts-allwinner-orange-pi-4-pro-UHS-SD-fast-eMMC.patch) | Fast SD, eMMC and WiFi; PCIe WAKE# | vendor DTS, vendor kernel log | – |
+| [`0038`](patches/a733/0038-mmc-sunxi-Support-HS400-on-the-Allwinner-A733.patch) | eMMC HS400 | Orange Pi 6.6 BSP | – |
+| [`0039`](patches/a733/0039-arm64-dts-allwinner-orange-pi-4-pro-Add-an-HS400-ove.patch) | HS400 overlay, off by default | ours | – |
+| [`0040`](patches/a733/0040-media-sunxi-vin-Do-not-oops-without-a-negotiated-for.patch) | Cameras: no crash without a format | Armbian vendor patch `0007` | – |
+| [`0041`](patches/a733/0041-drm-imagination-Add-a-parameter-to-turn-GPU-timestam.patch) | `powervr.timestamps=0` turns the GPU timestamps off | ours | – |
+| [`0042`](patches/a733/0042-arm64-dts-allwinner-a733-Add-the-USB0-device-control.patch) | Blue USB port as a device (adb) | Allwinner BSP | – |
+| [`0043`](patches/a733/0043-arm64-dts-allwinner-orange-pi-4-pro-Follow-the-schem.patch) | Device tree follows the schematic | schematic V1.3.2 | – |
+| [`0044`](patches/a733/0044-arm64-configs-orangepi4pro-AppArmor-first-options-of.patch) | Configuration: AppArmor and about 200 options | Armbian configuration | – |
+| [`0045`](patches/a733/0045-arm64-dts-allwinner-orange-pi-4-pro-Add-the-GPADC-an.patch) | ADC and headset contact | schematic V1.3.2 | – |
+| [`0046`](patches/a733/0046-drm-sun4i-a733-hdmi-phy-calculate-the-PLL-for-clocks.patch) | HDMI: modes the table lacks, such as 1366x768 | Allwinner BSP, our U-Boot fix | – |
+| [`0047`](patches/a733/0047-arm64-defconfig-orangepi4pro-enable-the-dummy-sound-.patch) | Configuration: dummy sound card | our 6.6 config | – |
 | [`0048`](patches/a733/0048-soc-sunxi-derive-the-network-addresses-from-the-chip.patch) | Network addresses from the chip ID | Allwinner BSP | 6.18 |
 | [`0049`](patches/a733/0049-arm64-dts-allwinner-orange-pi-4-pro-Add-the-network-.patch) | Same Ethernet and Bluetooth addresses as on 6.18 | our 6.18 DTS | 6.18 |
-| [`0050`](patches/a733/0050-arm64-defconfig-orangepi4pro-room-for-the-UARTs-of-t.patch) | Configuration: ttyS7 and ttyS8 for the header UARTs | ours | new here |
+| [`0050`](patches/a733/0050-arm64-defconfig-orangepi4pro-room-for-the-UARTs-of-t.patch) | Configuration: ttyS7 and ttyS8 for the header UARTs | ours | – |
 
 ## Where the 6.18 patches went
 
