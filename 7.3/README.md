@@ -19,7 +19,7 @@ sudo apt install build-essential gcc-aarch64-linux-gnu flex bison bc libssl-dev 
 | `build.sh` | Fetches the pinned sources, applies the patches, checks the resulting tree hash, builds |
 | `PATCHES.md` | Every patch: what it is for, where it comes from, and where the 6.18 patches went |
 | `patches/armbian/` | The A733 series of [armbian/build](https://github.com/armbian/build) at `3342199` (`sun60iw2-7.3`), in the order of `series`: 237 of its 238 patches |
-| `patches/a733/` | Our 50 patches on top: board device tree, overlays, `orangepi4pro_defconfig`, vendor drivers, fixes |
+| `patches/a733/` | Our 51 patches on top: board device tree, overlays, `orangepi4pro_defconfig`, vendor drivers, fixes |
 | `aic8800/` | WiFi driver: the patches used from the driver's own repository (`series`) and one of ours |
 | `merge-dtb.sh` | Merges overlays into the board DTB; the firmware does not apply overlays |
 | `userspace/` | Xorg configuration and udev rule for the new display driver; they also work with 6.18 |
@@ -75,7 +75,16 @@ boot0 of a real board, and the Armbian port of this board (`armbian/build`, `ora
 | Debug console | See below | PB0/PB1, function 3 |
 | PB8 | Speaker amplifier (`SPK_CTL`) in the schematic; hub power in the 6.18 README and in the vendor init script, which drives it high | Speaker amplifier, see the first boot test |
 | Audio codec | ES8388 in the schematic; ES8389 answers in the kernel log of the board | ES8389 |
-| RTC chip | HYM8563 in the schematic and registered in the vendor kernel log; there is no battery | No node, the SoC RTC keeps time while powered |
+| RTC chip | The manual does not mention one. The schematic has a HYM8563 (sheet 18), and it answers on the real board: `rtc-hym8563 15-0051: registered as rtc0` in the vendor kernel log | HYM8563 as `rtc0` (`0051`), see below |
+
+**RTC.** The HYM8563 runs from the 5 V input. The pads for a battery are empty, so it keeps the time while the board has
+power, also when it is off, and loses it when the cable is pulled. It then reports the time as invalid and Linux waits for
+the network. The RTC inside the SoC is `rtc1`. The 32 kHz output of the chip feeds the WiFi and Bluetooth module, so the WiFi
+depends on this chip. The device tree of 6.18 has it on another I2C bus (S-TWI1), so 6.18
+does not use it.
+
+The manual v1.4 shows board V1.3.1 in its photos and the schematic is V1.3.2. The revision of the board these logs come
+from is not recorded.
 
 **Console.** The boot0 of the 4 Pro, SPI and SD, holds `PB0` function 3 and `PB1` function 3 in its header (offset
 `0xbc`). The SPI file is a dump of the first 237568 bytes of `/dev/mtd0` of the real board (sha256 `7f0babc2...c07`), which
@@ -151,7 +160,7 @@ the hub found by a kernel whose device tree does not use PB8. If the hub does dr
 `enable-active-high; gpio = <&pio 1 8 GPIO_ACTIVE_HIGH>;` to the hub supply (`vcc5v-usb20`).
 
 Boot with the 6.18 entry still in GRUB. Then, in this order: boot and NVMe, HDMI, Ethernet (the same
-address as on 6.18, also after a second boot), WiFi, Bluetooth, GPU, HDMI audio,
+address as on 6.18, also after a second boot), RTC (`dmesg | grep hym8563` must say `registered as rtc0`), WiFi, Bluetooth, GPU, HDMI audio,
 speaker and headphones, Cedar, NPU, panel, cameras. The camera image processing (exposure, white balance) runs in an Allwinner user space
 library that is not part of the kernel.
 

@@ -2,7 +2,7 @@
 
 | Set | Used | State |
 |---|---|---|
-| [Our patches](#our-patches) (`patches/a733/`) | 50 of 50 | Compiled; not run on the board |
+| [Our patches](#our-patches) (`patches/a733/`) | 51 of 51 | Compiled; not run on the board |
 | [Armbian A733 series](#armbian-series) (`patches/armbian/`) | 237 of 238 | Compiled; not run on the Orange Pi 4 Pro |
 | [WiFi driver aic8800](#wifi-driver-aic8800) | 32 of the package plus 1 of ours | Compiled; not run on the board |
 | [Mesa 26.3.1](#mesa) (`../mesa/`) | 15 of 15 | Ran on the board with 6.18; not run with 7.3 |
@@ -29,7 +29,7 @@
 | [`0013`](patches/a733/0013-arm64-configs-add-orangepi4pro_defconfig.patch) | Kernel configuration `orangepi4pro_defconfig` | our 6.18 config, Ubuntu config | – |
 | [`0014`](patches/a733/0014-pwm-sunxi-add-the-Allwinner-BSP-PWM-driver.patch) | PWM on the 40-pin header | Allwinner BSP | – |
 | [`0015`](patches/a733/0015-media-sunxi-add-the-Allwinner-BSP-camera-driver-VIN.patch) | Cameras IMX219 and OV13850 (VIN) | Allwinner BSP | – |
-| [`0016`](patches/a733/0016-arm64-orangepi-4-pro-drop-the-RTC-build-PWM-cameras-.patch) | Drop the RTC; build PWM, cameras, MIPI PHY | board manual | – |
+| [`0016`](patches/a733/0016-arm64-orangepi-4-pro-drop-the-RTC-build-PWM-cameras-.patch) | Drop the first RTC node, see `0051`; build PWM, cameras, MIPI PHY | board manual | – |
 | [`0017`](patches/a733/0017-phy-allwinner-sun6i-mipi-dphy-add-the-A733.patch) | MIPI display: PHY | Allwinner BSP | – |
 | [`0018`](patches/a733/0018-clk-sunxi-ng-de2-a733-route-display-1-to-TCON-LCD1.patch) | MIPI display: routing of display 1 | Allwinner BSP | – |
 | [`0019`](patches/a733/0019-drm-sun4i-add-MIPI-DSI-output-for-the-A733.patch) | MIPI display: DSI output | Allwinner BSP | – |
@@ -64,6 +64,7 @@
 | [`0048`](patches/a733/0048-soc-sunxi-derive-the-network-addresses-from-the-chip.patch) | Network addresses from the chip ID | Allwinner BSP | 6.18 |
 | [`0049`](patches/a733/0049-arm64-dts-allwinner-orange-pi-4-pro-Add-the-network-.patch) | Same Ethernet and Bluetooth addresses as on 6.18 | our 6.18 DTS | 6.18 |
 | [`0050`](patches/a733/0050-arm64-defconfig-orangepi4pro-room-for-the-UARTs-of-t.patch) | Configuration: ttyS7 and ttyS8 for the header UARTs | ours | – |
+| [`0051`](patches/a733/0051-arm64-dts-allwinner-orange-pi-4-pro-Add-the-HYM8563-.patch) | RTC chip HYM8563, with the 32 kHz clock of WiFi and Bluetooth | schematic V1.3.2, vendor kernel log | – |
 
 ## Where the 6.18 patches went
 

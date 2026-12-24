@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 18:43:55 +0000
+Subject: [PATCH] arm64: dts: allwinner: orange-pi-4-pro: Add the HYM8563 RTC
+
+The chip is in the schematic V1.3.2 (sheet 18: S-TWI2 on PL10/PL11, address
+0x51, interrupt on PD9) and it answers on a real board: the 6.6 vendor kernel
+registers it as rtc0 and sets the clock from it. 6.18 looks for it on
+S-TWI1, where it is not.
+
+Its 32 kHz output feeds the WiFi and Bluetooth module (sheets 6 and 21). The
+driver stops that output unless something uses it, so give it to the WiFi
+power sequence.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../allwinner/sun60i-a733-orangepi-4-pro.dts  | 45 +++++++++++++++++++
+ arch/arm64/configs/orangepi4pro_defconfig     |  1 +
+ 2 files changed, 46 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+index 133518ac2..e9e48a238 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+@@ -37,6 +37,9 @@ aliases {
+ 		i2c8 = &i2c8;
+ 		i2c9 = &i2c9;
+ 		mmc0 = &mmc0;
++		/* The chip flags a lost time as invalid, so it sets the clock at boot */
++		rtc0 = &hym8563;
++		rtc1 = &rtc;
+ 		serial0 = &uart0;
+ 		serial1 = &uart1;
+ 		serial7 = &uart7;
+@@ -264,6 +267,9 @@ speaker_amp: speaker-amplifier {
+ 
+ 	wifi_pwrseq: wifi-pwrseq {
+ 		compatible = "mmc-pwrseq-simple";
++		/* 32 kHz for WiFi and Bluetooth, which the RTC driver stops if unused */
++		clocks = <&hym8563>;
++		clock-names = "ext_clock";
+ 		reset-gpios = <&r_pio 1 1 GPIO_ACTIVE_LOW>; /* PM1 */
+ 		post-power-on-delay-ms = <200>;
+ 	};
+@@ -778,6 +784,14 @@ rgmii0_pins: rgmii0-pins {
+ 		bias-pull-up;
+ 	};
+ 
++	/* The pull-up keeps the level interrupt quiet if the line is open */
++	rtc_int_pin: rtc-int-pin {
++		pins = "PD9";
++		allwinner,pinmux = <0>;
++		function = "gpio_in";
++		bias-pull-up;
++	};
++
+ 	spi0_pc_pins: spi0-pc-pins {
+ 		pins = "PC2", "PC4", "PC12";
+ 		allwinner,pinmux = <5>;
+@@ -935,6 +949,14 @@ s_pwm0_2_pin: s-pwm0-2-pin {
+ 		function = "s_pwm0";
+ 	};
+ 
++	r_i2c2_pins: r-i2c2-pins {
++		pins = "PL10", "PL11";
++		allwinner,pinmux = <3>;
++		function = "r_i2c2";
++		drive-strength = <10>;
++		bias-pull-up;
++	};
++
+ 	uart7_pins: uart7-pins {
+ 		pins = "PL6", "PL7";
+ 		allwinner,pinmux = <3>;
+@@ -952,6 +974,29 @@ uart8_pins: uart8-pins {
+ 	};
+ };
+ 
++&r_i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&r_i2c2_pins>;
++	clock-frequency = <400000>;
++	status = "okay";
++
++	/*
++	 * Fed from the 5 V input, with pads for a battery that is not fitted: it
++	 * keeps the time while the board has power, also when it is off.
++	 */
++	hym8563: rtc@51 {
++		compatible = "haoyu,hym8563";
++		reg = <0x51>;
++		#clock-cells = <0>;
++		clock-output-names = "hym8563-32k";
++		interrupt-parent = <&pio>;
++		interrupts = <3 9 IRQ_TYPE_LEVEL_LOW>; /* PD9 */
++		pinctrl-names = "default";
++		pinctrl-0 = <&rtc_int_pin>;
++		wakeup-source;
++	};
++};
++
+ &rtc {
+ 	clocks = <&r_ccu CLK_BUS_R_RTC>, <&osc26M>,
+ 		 <&r_ccu CLK_R_AHB>, <&ext_osc32k>;
+diff --git a/arch/arm64/configs/orangepi4pro_defconfig b/arch/arm64/configs/orangepi4pro_defconfig
+index cfc607de2..429e4a454 100644
+--- a/arch/arm64/configs/orangepi4pro_defconfig
++++ b/arch/arm64/configs/orangepi4pro_defconfig
+@@ -860,6 +860,7 @@ CONFIG_LEDS_TRIGGER_PATTERN=m
+ CONFIG_EDAC=y
+ CONFIG_RTC_DRV_EFI=m
+ CONFIG_RTC_DRV_PL031=y
++CONFIG_RTC_DRV_HYM8563=y
+ CONFIG_RTC_DRV_SUN6I=y
+ CONFIG_FSL_EDMA=y
+ CONFIG_MV_XOR_V2=y
+-- 
+2.43.0
+
