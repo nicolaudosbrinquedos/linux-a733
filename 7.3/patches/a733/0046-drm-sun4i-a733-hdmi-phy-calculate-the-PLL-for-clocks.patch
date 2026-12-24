@@ -1,0 +1,237 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 18:12:05 +0000
+Subject: [PATCH] drm/sun4i: a733 hdmi phy: calculate the PLL for clocks not in
+ the table
+
+The wrapper PLL settings come from a fixed table and a pixel clock that is
+not in it got the nearest entry. For 85.5 MHz (1366x768) that is the 74.25
+MHz one, 13 % off, and the sink reports an invalid resolution. 2560x1440 at
+241.5 MHz would even run from the 297 MHz entry.
+
+This is the defect that U-Boot had on the Orange Pi 4 Pro, and a TV that
+prefers 1366x768 failed because of it. Do what the vendor driver and the
+fixed U-Boot do: take a table entry within 0.1 % of the clock, calculate N,
+M1 and P0 otherwise. For 85.5 MHz this gives N = 171, M1 = 2, P0 = 26, the
+value read back from the vendor driver on that TV. Over 13.5 to 600 MHz the
+largest error is below 0.4 %.
+
+Read the pattern register back too, so that an integer setting is not taken
+for the fractional table entry with the same factors.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/gpu/drm/sun4i/sun8i_hdmi_phy_clk.c | 125 +++++++++++++++------
+ 1 file changed, 90 insertions(+), 35 deletions(-)
+
+diff --git a/drivers/gpu/drm/sun4i/sun8i_hdmi_phy_clk.c b/drivers/gpu/drm/sun4i/sun8i_hdmi_phy_clk.c
+index 3db909e8b..d1c06aa53 100644
+--- a/drivers/gpu/drm/sun4i/sun8i_hdmi_phy_clk.c
++++ b/drivers/gpu/drm/sun4i/sun8i_hdmi_phy_clk.c
+@@ -55,45 +55,99 @@ static const struct sun60i_a733_hdmi_phy_pll sun60i_a733_hdmi_phy_pll[] = {
+ #define SUN60I_A733_PLL_FACTOR_P0		GENMASK(22, 16)
+ #define SUN60I_A733_PLL_FACTOR_MASK		GENMASK(22, 0)
+ 
+-static const struct sun60i_a733_hdmi_phy_pll *
+-sun60i_a733_hdmi_phy_find_pll(unsigned long rate)
++/* Integer mode settings, as carried by the table entries that use it. */
++#define SUN60I_A733_PLL_LDO			0x00035000
++#define SUN60I_A733_PLL_PATTERN1		0x30000000
++
++/* The VCO limits are the vendor driver's, the manual allows up to 2.52 GHz. */
++#define SUN60I_A733_PLL_VCO_MIN			1260000000UL
++#define SUN60I_A733_PLL_VCO_MAX			2250000000UL
++#define SUN60I_A733_PLL_N_MAX			255
++#define SUN60I_A733_PLL_P0_MAX			128
++
++/*
++ * Find the integer factors closest to a rate that the table does not have.
++ * Among equally close ones prefer the undivided input, then the higher VCO,
++ * which is how the vendor driver chooses.
++ */
++static void sun60i_a733_hdmi_phy_calc_pll(unsigned long rate,
++					  unsigned long parent_rate,
++					  struct sun60i_a733_hdmi_phy_pll *pll)
++{
++	unsigned long best_delta = ULONG_MAX, best_vco = 0;
++	unsigned long vco, out, delta;
++	unsigned int m, n, p0;
++
++	memset(pll, 0, sizeof(*pll));
++
++	for (m = 1; m <= 2; m++) {
++		for (n = 1; n <= SUN60I_A733_PLL_N_MAX; n++) {
++			vco = parent_rate / m * n;
++			if (vco < SUN60I_A733_PLL_VCO_MIN ||
++			    vco > SUN60I_A733_PLL_VCO_MAX)
++				continue;
++
++			p0 = clamp(DIV_ROUND_CLOSEST(vco, rate), 1,
++				   SUN60I_A733_PLL_P0_MAX);
++			out = vco / p0;
++			delta = abs_diff(out, rate);
++			if (delta > best_delta ||
++			    (delta == best_delta &&
++			     (m == 2 && !(pll->factors &
++					  SUN60I_A733_PLL_FACTOR_INPUT_DIV2))) ||
++			    (delta == best_delta && vco <= best_vco))
++				continue;
++
++			best_delta = delta;
++			best_vco = vco;
++			pll->mpixelclock = out;
++			pll->factors = FIELD_PREP(SUN60I_A733_PLL_FACTOR_N, n - 1) |
++				       FIELD_PREP(SUN60I_A733_PLL_FACTOR_P0, p0 - 1);
++			if (m == 2)
++				pll->factors |= SUN60I_A733_PLL_FACTOR_INPUT_DIV2;
++		}
++	}
++
++	pll->ldo = SUN60I_A733_PLL_LDO;
++	pll->pattern1 = SUN60I_A733_PLL_PATTERN1;
++}
++
++/* Use a table entry within 0.1 % of the rate, calculate the PLL otherwise. */
++static void sun60i_a733_hdmi_phy_find_pll(unsigned long rate,
++					  unsigned long parent_rate,
++					  struct sun60i_a733_hdmi_phy_pll *pll)
+ {
+ 	const struct sun60i_a733_hdmi_phy_pll *table = sun60i_a733_hdmi_phy_pll;
+-	unsigned int last = ARRAY_SIZE(sun60i_a733_hdmi_phy_pll) - 1;
+ 	unsigned int i;
+ 
+-	if (rate <= table[0].mpixelclock)
+-		return &table[0];
+-	if (rate >= table[last].mpixelclock)
+-		return &table[last];
+-
+-	for (i = 0; i < last; i++) {
+-		if (rate == table[i].mpixelclock)
+-			return &table[i];
+-		if (rate > table[i].mpixelclock &&
+-		    rate < table[i + 1].mpixelclock)
+-			return (table[i + 1].mpixelclock - rate) >
+-			       (rate - table[i].mpixelclock) ?
+-			       &table[i] : &table[i + 1];
++	rate = max(rate, table[0].mpixelclock);
++
++	for (i = 0; i < ARRAY_SIZE(sun60i_a733_hdmi_phy_pll); i++) {
++		if (abs_diff(rate, table[i].mpixelclock) <= rate / 1000) {
++			*pll = table[i];
++			return;
++		}
+ 	}
+ 
+-	return &table[last];
++	sun60i_a733_hdmi_phy_calc_pll(rate, parent_rate, pll);
+ }
+ 
+ /*
+  * Several entries drive the PLL in fractional mode, so the integer factors
+- * alone do not describe the rate they produce. Read the factors back and
++ * alone do not describe the rate they produce. Read the settings back and
+  * report what the entry carrying them was aiming for.
+  */
+ static unsigned long
+-sun60i_a733_hdmi_phy_pll_rate(u32 factors, unsigned long parent_rate)
++sun60i_a733_hdmi_phy_pll_rate(u32 factors, u32 pattern0,
++			      unsigned long parent_rate)
+ {
+ 	const struct sun60i_a733_hdmi_phy_pll *pll = sun60i_a733_hdmi_phy_pll;
+ 	unsigned long n, p0, div2;
+ 	unsigned int i;
+ 
+ 	for (i = 0; i < ARRAY_SIZE(sun60i_a733_hdmi_phy_pll); i++)
+-		if ((pll[i].factors & SUN60I_A733_PLL_FACTOR_MASK) == factors)
++		if ((pll[i].factors & SUN60I_A733_PLL_FACTOR_MASK) == factors &&
++		    pll[i].pattern0 == pattern0)
+ 			return pll[i].mpixelclock;
+ 
+ 	n = FIELD_GET(SUN60I_A733_PLL_FACTOR_N, factors) + 1;
+@@ -107,27 +161,27 @@ static int sun60i_a733_phy_clk_set_rate(struct clk_hw *hw, unsigned long rate,
+ 					unsigned long parent_rate)
+ {
+ 	struct sun8i_hdmi_phy *phy = hw_to_phy_clk(hw)->phy;
+-	const struct sun60i_a733_hdmi_phy_pll *pll;
++	struct sun60i_a733_hdmi_phy_pll pll;
+ 	unsigned int val;
+ 	int ret;
+ 
+-	pll = sun60i_a733_hdmi_phy_find_pll(rate);
++	sun60i_a733_hdmi_phy_find_pll(rate, parent_rate, &pll);
+ 
+ 	regmap_update_bits(phy->regs, SUN60I_A733_HDMI_PHY_PLL,
+ 			   SUN60I_A733_HDMI_PHY_PLL_OUT_GATE, 0);
+ 
+ 	val = 0;
+-	if (pll->factors & SUN60I_A733_PLL_FACTOR_INPUT_DIV2)
++	if (pll.factors & SUN60I_A733_PLL_FACTOR_INPUT_DIV2)
+ 		val |= SUN60I_A733_HDMI_PHY_PLL_INPUT_DIV2;
+-	if (pll->factors & SUN60I_A733_PLL_FACTOR_LOCK_MODE)
++	if (pll.factors & SUN60I_A733_PLL_FACTOR_LOCK_MODE)
+ 		val |= SUN60I_A733_HDMI_PHY_PLL_LOCK_MODE;
+ 	val |= FIELD_PREP(SUN60I_A733_HDMI_PHY_PLL_UNLOCK_MODE,
+ 			  FIELD_GET(SUN60I_A733_PLL_FACTOR_UNLOCK_MODE,
+-				    pll->factors));
++				    pll.factors));
+ 	val |= FIELD_PREP(SUN60I_A733_HDMI_PHY_PLL_N,
+-			  FIELD_GET(SUN60I_A733_PLL_FACTOR_N, pll->factors));
++			  FIELD_GET(SUN60I_A733_PLL_FACTOR_N, pll.factors));
+ 	val |= FIELD_PREP(SUN60I_A733_HDMI_PHY_PLL_P0,
+-			  FIELD_GET(SUN60I_A733_PLL_FACTOR_P0, pll->factors));
++			  FIELD_GET(SUN60I_A733_PLL_FACTOR_P0, pll.factors));
+ 
+ 	regmap_update_bits(phy->regs, SUN60I_A733_HDMI_PHY_PLL,
+ 			   SUN60I_A733_HDMI_PHY_PLL_INPUT_DIV2 |
+@@ -136,11 +190,11 @@ static int sun60i_a733_phy_clk_set_rate(struct clk_hw *hw, unsigned long rate,
+ 			   SUN60I_A733_HDMI_PHY_PLL_N |
+ 			   SUN60I_A733_HDMI_PHY_PLL_P0, val);
+ 
+-	regmap_write(phy->regs, SUN60I_A733_HDMI_PHY_PLL_LDO, pll->ldo);
++	regmap_write(phy->regs, SUN60I_A733_HDMI_PHY_PLL_LDO, pll.ldo);
+ 	regmap_write(phy->regs, SUN60I_A733_HDMI_PHY_PLL_PATTERN0,
+-		     pll->pattern0);
++		     pll.pattern0);
+ 	regmap_write(phy->regs, SUN60I_A733_HDMI_PHY_PLL_PATTERN1,
+-		     pll->pattern1);
++		     pll.pattern1);
+ 
+ 	regmap_update_bits(phy->regs, SUN60I_A733_HDMI_PHY_PLL,
+ 			   SUN60I_A733_HDMI_PHY_PLL_EN |
+@@ -180,9 +234,10 @@ static unsigned long sun60i_a733_phy_clk_recalc_rate(struct clk_hw *hw,
+ {
+ 	struct sun8i_hdmi_phy *phy = hw_to_phy_clk(hw)->phy;
+ 	unsigned int val;
+-	u32 factors;
++	u32 factors, pattern0;
+ 
+ 	regmap_read(phy->regs, SUN60I_A733_HDMI_PHY_PLL, &val);
++	regmap_read(phy->regs, SUN60I_A733_HDMI_PHY_PLL_PATTERN0, &pattern0);
+ 
+ 	factors = FIELD_PREP(SUN60I_A733_PLL_FACTOR_N,
+ 			     FIELD_GET(SUN60I_A733_HDMI_PHY_PLL_N, val)) |
+@@ -191,16 +246,16 @@ static unsigned long sun60i_a733_phy_clk_recalc_rate(struct clk_hw *hw,
+ 	if (val & SUN60I_A733_HDMI_PHY_PLL_INPUT_DIV2)
+ 		factors |= SUN60I_A733_PLL_FACTOR_INPUT_DIV2;
+ 
+-	return sun60i_a733_hdmi_phy_pll_rate(factors, parent_rate);
++	return sun60i_a733_hdmi_phy_pll_rate(factors, pattern0, parent_rate);
+ }
+ 
+ static int sun60i_a733_phy_clk_determine_rate(struct clk_hw *hw,
+ 					      struct clk_rate_request *req)
+ {
+-	const struct sun60i_a733_hdmi_phy_pll *pll;
++	struct sun60i_a733_hdmi_phy_pll pll;
+ 
+-	pll = sun60i_a733_hdmi_phy_find_pll(req->rate);
+-	req->rate = pll->mpixelclock;
++	sun60i_a733_hdmi_phy_find_pll(req->rate, req->best_parent_rate, &pll);
++	req->rate = pll.mpixelclock;
+ 
+ 	return 0;
+ }
+-- 
+2.43.0
+

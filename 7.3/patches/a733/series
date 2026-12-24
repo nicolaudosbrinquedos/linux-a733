@@ -43,3 +43,5 @@
 0043-arm64-dts-allwinner-orange-pi-4-pro-Follow-the-schem.patch
 0044-arm64-configs-orangepi4pro-AppArmor-first-options-of.patch
 0045-arm64-dts-allwinner-orange-pi-4-pro-Add-the-GPADC-an.patch
+0046-drm-sun4i-a733-hdmi-phy-calculate-the-PLL-for-clocks.patch
+0047-arm64-defconfig-orangepi4pro-enable-the-dummy-sound-.patch

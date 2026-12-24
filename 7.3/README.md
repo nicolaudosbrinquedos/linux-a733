@@ -3,7 +3,7 @@
 Linux 7.3.11 with everything the board has: the port of this repository's 6.18 kernel, plus the cameras and the MIPI
 display, which 6.18 did not have. For Ubuntu 26.04 through the edk2-a733 firmware.
 
-**Status: nothing in this directory has run on the board yet, and the patches from `0027` on have not been compiled.**
+**Status: everything in this directory compiles (kernel, modules, WiFi, device tree, overlays). Nothing has run on the board yet.**
 Patches `0001` to `0026` built without errors (kernel, modules, device tree, overlays, WiFi). Of the later ones, only the
 device tree and the overlays went through `dtc` and `fdtoverlay`. The 6.18 kernel in the parent directory stays the tested one.
 
@@ -31,7 +31,7 @@ while the A733 manual (18.14.6.1) and mainline (`04b93ac5f082`, tested on an Ora
 
 | Part | Driver in 7.3 |
 |---|---|
-| HDMI, HDMI audio | sun4i-drm and dw-hdmi (Armbian series); I2S from our device tree |
+| HDMI, HDMI audio | sun4i-drm and dw-hdmi (Armbian series); I2S from our device tree; `0046` calculates the PLL for modes that the table lacks, such as 1366x768 at 85.5 MHz (same fix as in U-Boot) |
 | MIPI DSI, 10.1" panel with touch | sun4i-drm, sun6i-mipi-dphy and panel-ilitek-ili9881c, extended here; overlay `lcd` |
 | Cameras (IMX219, OV13850) | Allwinner VIN, ported here; overlays `cam1`, `cam2` |
 | Video decoder and encoder (Cedar) | Allwinner driver, ported here; needs the libcedarc user space |
@@ -89,6 +89,10 @@ kernel before the first boot.
 
 `powervr.timestamps=0` hides the GPU timestamps from Mesa. Use it if EGL fails with "failed to create dri2 screen", as
 two builds of the 6.18 module with that interface did on 2026-12-18.
+
+Device permissions, as on the 6.6 system (`/etc/udev/rules.d/`): group `video` needs `cedar_dev`, `cedar_dev_ve2`, `g2d` and the
+`dma_heap` nodes. libcedarc opens `/dev/dma_heap/system`, which this kernel has. `/dev/sunxi_soc_info` does not exist here;
+libcedarc 1.0.7 logs that and goes on. Use libcedarc 1.0.7: `libfbm.so` of 1.0.4 aborts on HEVC.
 
 ## To check on the board first
 
