@@ -1,0 +1,264 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 13:00:03 +0000
+Subject: [PATCH] clk: sunxi-ng: a733: keep the clocks the vendor kernel keeps
+
+Compared gate by gate with the BSP driver, which runs under the same
+firmware:
+
+- the master gates of 0x5c0, 0x5e0 and 0x5e4 are critical there, and it sets
+  them on every write because they read back as zero
+- the IOMMU, SerDes, crypto and message box gates are left as the firmware
+  set them (CLK_IGNORE_UNUSED)
+- the video engine clocks do not change parent on a rate change, each core
+  has its own PLL
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/clk/sunxi-ng/ccu-sun60i-a733.c | 92 +++++++++++++++++---------
+ drivers/clk/sunxi-ng/ccu_common.h      |  3 +
+ drivers/clk/sunxi-ng/ccu_gate.c        |  4 +-
+ 3 files changed, 66 insertions(+), 33 deletions(-)
+
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+index 343f116f0..fce2cc3be 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+@@ -473,9 +473,9 @@ static SUNXI_CCU_M_DATA_WITH_MUX_GATE_FEAT(mbus_clk, "mbus", mbus_parents, 0x588
+ 					    CCU_FEATURE_UPDATE_BIT);
+ static const struct clk_hw *mbus_hws[] = { &mbus_clk.common.hw };
+ 
+-static SUNXI_CCU_GATE_HWS(mbus_iommu0_sys_clk, "mbus-iommu0-sys", mbus_hws, 0x58c, BIT(0), 0);
+-static SUNXI_CCU_GATE_HWS(apb_iommu0_sys_clk, "apb-iommu0-sys", apb0_hws, 0x58c, BIT(1), 0);
+-static SUNXI_CCU_GATE_HWS(ahb_iommu0_sys_clk, "ahb-iommu0-sys", ahb_hws, 0x58c, BIT(2), 0);
++static SUNXI_CCU_GATE_HWS(mbus_iommu0_sys_clk, "mbus-iommu0-sys", mbus_hws, 0x58c, BIT(0), CLK_IGNORE_UNUSED);
++static SUNXI_CCU_GATE_HWS(apb_iommu0_sys_clk, "apb-iommu0-sys", apb0_hws, 0x58c, BIT(1), CLK_IGNORE_UNUSED);
++static SUNXI_CCU_GATE_HWS(ahb_iommu0_sys_clk, "ahb-iommu0-sys", ahb_hws, 0x58c, BIT(2), CLK_IGNORE_UNUSED);
+ 
+ /*
+  * The MSI-Lite blocks are the bus fabric in front of GMAC, DMA, CE, USB and
+@@ -488,16 +488,16 @@ static SUNXI_CCU_GATE_DATA(bus_msi_lite1_clk, "bus-msi-lite1", hosc,
+ static SUNXI_CCU_GATE_DATA(bus_msi_lite2_clk, "bus-msi-lite2", hosc,
+ 			   0x5a4, BIT(0), CLK_IS_CRITICAL);
+ 
+-static SUNXI_CCU_GATE_HWS(mbus_iommu1_sys_clk, "mbus-iommu1-sys", mbus_hws, 0x5b4, BIT(0), 0);
+-static SUNXI_CCU_GATE_HWS(apb_iommu1_sys_clk, "apb_iommu1-sys", apb0_hws, 0x5b4, BIT(1), 0);
+-static SUNXI_CCU_GATE_HWS(ahb_iommu1_sys_clk, "ahb_iommu1-sys", ahb_hws, 0x5b4, BIT(2), 0);
++static SUNXI_CCU_GATE_HWS(mbus_iommu1_sys_clk, "mbus-iommu1-sys", mbus_hws, 0x5b4, BIT(0), CLK_IGNORE_UNUSED);
++static SUNXI_CCU_GATE_HWS(apb_iommu1_sys_clk, "apb_iommu1-sys", apb0_hws, 0x5b4, BIT(1), CLK_IGNORE_UNUSED);
++static SUNXI_CCU_GATE_HWS(ahb_iommu1_sys_clk, "ahb_iommu1-sys", ahb_hws, 0x5b4, BIT(2), CLK_IGNORE_UNUSED);
+ 
+ static SUNXI_CCU_GATE_HWS(ahb_ve_dec_clk, "ahb-ve-dec", ahb_hws,
+-			  0x5c0, BIT(0), 0);
++			  0x5c0, BIT(0), CLK_IS_CRITICAL);
+ static SUNXI_CCU_GATE_HWS(ahb_ve_enc_clk, "ahb-ve-enc", ahb_hws,
+-			  0x5c0, BIT(1), 0);
++			  0x5c0, BIT(1), CLK_IS_CRITICAL);
+ static SUNXI_CCU_GATE_HWS(ahb_vid_in_clk, "ahb-vid-in", ahb_hws,
+-			  0x5c0, BIT(2), 0);
++			  0x5c0, BIT(2), CLK_IS_CRITICAL);
+ /*
+  * These two carry the register bus into the video output islands, which hold
+  * the display tops, the timing controllers and HDMI. Nothing else turns them
+@@ -515,12 +515,12 @@ static SUNXI_CCU_GATE_HWS(ahb_vid_cout1_clk, "ahb-vid-cout1", ahb_hws,
+ static SUNXI_CCU_GATE_HWS(ahb_de_clk, "ahb-de", ahb_hws,
+ 			  0x5c0, BIT(5), CLK_IS_CRITICAL);
+ static SUNXI_CCU_GATE_HWS(ahb_npu_clk, "ahb-npu", ahb_hws,
+-			  0x5c0, BIT(6), 0);
++			  0x5c0, BIT(6), CLK_IS_CRITICAL);
+ static SUNXI_CCU_GATE_HWS(ahb_gpu0_clk, "ahb-gpu0", ahb_hws,
+-			  0x5c0, BIT(7), 0);
++			  0x5c0, BIT(7), CLK_IS_CRITICAL);
+ static const struct clk_hw *ahb_gpu0_hws[] = { &ahb_gpu0_clk.common.hw };
+ static SUNXI_CCU_GATE_HWS(ahb_serdes_clk, "ahb-serdes", ahb_hws,
+-			  0x5c0, BIT(8), 0);
++			  0x5c0, BIT(8), CLK_IGNORE_UNUSED);
+ /* Bus fabric in front of the USB controllers, nothing references it. */
+ static SUNXI_CCU_GATE_HWS(ahb_usb_sys_clk, "ahb-usb-sys", ahb_hws,
+ 			  0x5c0, BIT(9), CLK_IS_CRITICAL);
+@@ -536,23 +536,23 @@ static SUNXI_CCU_GATE_HWS(ahb_cpus_clk, "ahb-cpus", ahb_hws,
+ 			  0x5c0, BIT(28), CLK_IS_CRITICAL);
+ 
+ static SUNXI_CCU_GATE_HWS(mbus_iommu0_clk, "mbus-iommu0", mbus_hws,
+-			  0x5e0, BIT(0), 0);
++			  0x5e0, BIT(0), CLK_IGNORE_UNUSED);
+ static SUNXI_CCU_GATE_HWS(mbus_iommu1_clk, "mbus-iommu1", mbus_hws,
+-			  0x5e0, BIT(1), 0);
++			  0x5e0, BIT(1), CLK_IGNORE_UNUSED);
+ static SUNXI_CCU_GATE_HWS(mbus_desys_clk, "mbus-desys", mbus_hws,
+ 			  0x5e0, BIT(11), CLK_IS_CRITICAL);
+ static SUNXI_CCU_GATE_HWS(mbus_ve_enc0_gate_clk, "mbus-ve-enc0-gate", mbus_hws,
+-			  0x5e0, BIT(12), 0);
++			  0x5e0, BIT(12), CLK_IS_CRITICAL);
+ static SUNXI_CCU_GATE_HWS(mbus_ve_dec0_gate_clk, "mbus-ve-dec0-gate", mbus_hws,
+-			  0x5e0, BIT(14), 0);
++			  0x5e0, BIT(14), CLK_IS_CRITICAL);
+ static SUNXI_CCU_GATE_HWS(mbus_gpu0_clk, "mbus-gpu0", mbus_hws,
+-			  0x5e0, BIT(16), 0);
++			  0x5e0, BIT(16), CLK_IS_CRITICAL);
+ static SUNXI_CCU_GATE_HWS(mbus_npu_clk, "mbus-npu", mbus_hws,
+-			  0x5e0, BIT(18), 0);
++			  0x5e0, BIT(18), CLK_IS_CRITICAL);
+ static SUNXI_CCU_GATE_HWS(mbus_vid_in_clk, "mbus-vid-in", mbus_hws,
+-			  0x5e0, BIT(24), 0);
++			  0x5e0, BIT(24), CLK_IS_CRITICAL);
+ static SUNXI_CCU_GATE_HWS(mbus_serdes_clk, "mbus-serdes", mbus_hws,
+-			  0x5e0, BIT(28), 0);
++			  0x5e0, BIT(28), CLK_IGNORE_UNUSED);
+ static SUNXI_CCU_GATE_HWS(mbus_msi_lite0_clk, "mbus-msi-lite0", mbus_hws,
+ 			  0x5e0, BIT(29), CLK_IS_CRITICAL);
+ static SUNXI_CCU_GATE_HWS(mbus_store_clk, "mbus-store", mbus_hws,
+@@ -563,24 +563,24 @@ static SUNXI_CCU_GATE_HWS(mbus_msi_lite2_clk, "mbus-msi-lite2", mbus_hws,
+ static SUNXI_CCU_GATE_HWS(mbus_dma0_clk, "mbus-dma0", mbus_hws,
+ 			  0x5e4, BIT(0), 0);
+ static SUNXI_CCU_GATE_HWS(mbus_ve_enc0_clk, "mbus-ve-enc0", mbus_hws,
+-			  0x5e4, BIT(1), 0);
++			  0x5e4, BIT(1), CLK_IS_CRITICAL);
+ static SUNXI_CCU_GATE_HWS(mbus_ce_clk, "mbus-ce", mbus_hws,
+-			  0x5e4, BIT(2), 0);
++			  0x5e4, BIT(2), CLK_IGNORE_UNUSED);
+ static SUNXI_CCU_GATE_HWS(mbus_dma1_clk, "mbus-dma1", mbus_hws,
+ 			  0x5e4, BIT(3), 0);
+ static SUNXI_CCU_GATE_HWS(mbus_nand_clk, "mbus-nand", mbus_hws,
+ 			  0x5e4, BIT(5), 0);
+ static SUNXI_CCU_GATE_HWS(mbus_csi_clk, "mbus-csi", mbus_hws,
+-			  0x5e4, BIT(8), 0);
++			  0x5e4, BIT(8), CLK_IS_CRITICAL);
+ static SUNXI_CCU_GATE_HWS(mbus_isp_clk, "mbus-isp", mbus_hws,
+-			  0x5e4, BIT(9), 0);
++			  0x5e4, BIT(9), CLK_IS_CRITICAL);
+ static SUNXI_CCU_GATE_HWS(mbus_gmac0_clk, "mbus-gmac0", mbus_hws,
+ 			  0x5e4, BIT(11), 0);
+ /* Undocumented, taken from the vendor kernel. */
+ static SUNXI_CCU_GATE_HWS(mbus_gmac1_clk, "mbus-gmac1", mbus_hws,
+ 			  0x5e4, BIT(12), 0);
+ static SUNXI_CCU_GATE_HWS(mbus_ve_dec0_clk, "mbus-ve-dec0", mbus_hws,
+-			  0x5e4, BIT(18), 0);
++			  0x5e4, BIT(18), CLK_IS_CRITICAL);
+ 
+ static SUNXI_CCU_GATE_HWS(bus_dma0_clk, "bus-dma0", ahb_hws,
+ 			  0x704, BIT(0), 0);
+@@ -591,7 +591,7 @@ static SUNXI_CCU_GATE_HWS(bus_spinlock_clk, "bus-spinlock", ahb_hws,
+ 			  0x724, BIT(0), 0);
+ 
+ static SUNXI_CCU_GATE_HWS(bus_msgbox0_clk, "bus-msgbox0", ahb_hws,
+-			  0x744, BIT(0), 0);
++			  0x744, BIT(0), CLK_IGNORE_UNUSED);
+ 
+ static SUNXI_CCU_GATE_HWS(bus_pwm0_clk, "bus-pwm0", apb0_hws,
+ 			  0x784, BIT(0), 0);
+@@ -757,7 +757,8 @@ static SUNXI_CCU_M_HW_WITH_MUX_GATE(ve_enc0_clk, "ve-enc0", ve_enc_parents, 0xa8
+ 				    0, 5,	/* M */
+ 				    24, 3,	/* mux */
+ 				    BIT(31),	/* gate */
+-				    CLK_SET_RATE_PARENT);
++				    CLK_SET_RATE_PARENT |
++				    CLK_SET_RATE_NO_REPARENT);
+ 
+ static const struct clk_hw *ve_dec_parents[] = {
+ 	&pll_ve1_clk.common.hw,
+@@ -772,7 +773,8 @@ static SUNXI_CCU_M_HW_WITH_MUX_GATE(ve_dec0_clk, "ve-dec0", ve_dec_parents, 0xa8
+ 				    0, 5,	/* M */
+ 				    24, 3,	/* mux */
+ 				    BIT(31),	/* gate */
+-				    CLK_SET_RATE_PARENT);
++				    CLK_SET_RATE_PARENT |
++				    CLK_SET_RATE_NO_REPARENT);
+ 
+ static SUNXI_CCU_GATE_HWS(bus_ve_enc0_clk, "bus-ve-enc0", ahb_hws, 0xa8c, BIT(0), 0);
+ static SUNXI_CCU_GATE_HWS(bus_ve_dec0_clk, "bus-ve-dec0", ahb_hws, 0xa8c, BIT(2), 0);
+@@ -786,9 +788,9 @@ static SUNXI_CCU_M_HW_WITH_MUX_GATE(ce_clk, "ce", ce_parents, 0xac0,
+ 				    0, 5,	/* M */
+ 				    24, 3,	/* mux */
+ 				    BIT(31),	/* gate */
+-				    0);
+-static SUNXI_CCU_GATE_HWS(bus_ce_clk, "bus-ce", ahb_hws, 0xac4, BIT(0), 0);
+-static SUNXI_CCU_GATE_HWS(bus_ce_sys_clk, "bus-ce-sys", ahb_hws, 0xac4, BIT(1), 0);
++				    CLK_IGNORE_UNUSED);
++static SUNXI_CCU_GATE_HWS(bus_ce_clk, "bus-ce", ahb_hws, 0xac4, BIT(0), CLK_IGNORE_UNUSED);
++static SUNXI_CCU_GATE_HWS(bus_ce_sys_clk, "bus-ce-sys", ahb_hws, 0xac4, BIT(1), CLK_IGNORE_UNUSED);
+ 
+ static const struct clk_hw *npu_parents[] = {
+ 	&pll_npu_clk.common.hw,
+@@ -2332,6 +2334,25 @@ static const u32 pll_regs[] = {
+ 	SUN60I_A733_PLL_DE_REG,
+ };
+ 
++/*
++ * The master gates feed the bus fabric of whole subsystems. The vendor kernel
++ * never lets go of these and sets them again on each write to the register,
++ * with the comment that they always read back as zero. A read-modify-write
++ * that trusts the read value would then stop the others.
++ */
++static const struct {
++	u16 reg;
++	u32 bits;
++} sun60i_a733_master_gates[] = {
++	/* VE, video in, video out, DE, NPU, GPU and storage */
++	{ 0x5c0, GENMASK(7, 0) | BIT(24) },
++	/* DE, VE, GPU, NPU, video in and storage */
++	{ 0x5e0, BIT(11) | BIT(12) | BIT(14) | BIT(16) | BIT(18) | BIT(24) |
++		 BIT(30) },
++	/* VE, CSI and ISP */
++	{ 0x5e4, BIT(1) | BIT(8) | BIT(9) | BIT(18) },
++};
++
+ static int sun60i_a733_ccu_probe(struct platform_device *pdev)
+ {
+ 	void __iomem *reg;
+@@ -2359,6 +2380,15 @@ static int sun60i_a733_ccu_probe(struct platform_device *pdev)
+ 	val &= ~BIT(1);
+ 	writel(val, reg + SUN60I_A733_PLL_AUDIO0_REG);
+ 
++	for (i = 0; i < sun60i_a733_ccu_desc.num_ccu_clks; i++) {
++		struct ccu_common *common = sun60i_a733_ccu_desc.ccu_clks[i];
++		int j;
++
++		for (j = 0; j < ARRAY_SIZE(sun60i_a733_master_gates); j++)
++			if (common->reg == sun60i_a733_master_gates[j].reg)
++				common->always_set = sun60i_a733_master_gates[j].bits;
++	}
++
+ 	ret = devm_sunxi_ccu_probe(&pdev->dev, reg, &sun60i_a733_ccu_desc);
+ 	if (ret)
+ 		return ret;
+diff --git a/drivers/clk/sunxi-ng/ccu_common.h b/drivers/clk/sunxi-ng/ccu_common.h
+index d9dc24ad5..889980f73 100644
+--- a/drivers/clk/sunxi-ng/ccu_common.h
++++ b/drivers/clk/sunxi-ng/ccu_common.h
+@@ -37,6 +37,9 @@ struct ccu_common {
+ 	u16		lock_reg;
+ 	u32		prediv;
+ 
++	/* gate bits that every write to the register has to set */
++	u32		always_set;
++
+ 	unsigned long	min_rate;
+ 	unsigned long	max_rate;
+ 
+diff --git a/drivers/clk/sunxi-ng/ccu_gate.c b/drivers/clk/sunxi-ng/ccu_gate.c
+index 30673fe4e..0f77f5471 100644
+--- a/drivers/clk/sunxi-ng/ccu_gate.c
++++ b/drivers/clk/sunxi-ng/ccu_gate.c
+@@ -19,7 +19,7 @@ void ccu_gate_helper_disable(struct ccu_common *common, u32 gate)
+ 
+ 	spin_lock_irqsave(common->lock, flags);
+ 
+-	reg = readl(common->base + common->reg);
++	reg = readl(common->base + common->reg) | common->always_set;
+ 	if (common->features & CCU_FEATURE_UPDATE_BIT)
+ 		reg |= CCU_SUNXI_UPDATE_BIT;
+ 	writel(reg & ~gate, common->base + common->reg);
+@@ -45,7 +45,7 @@ int ccu_gate_helper_enable(struct ccu_common *common, u32 gate)
+ 
+ 	spin_lock_irqsave(common->lock, flags);
+ 
+-	reg = readl(common->base + common->reg);
++	reg = readl(common->base + common->reg) | common->always_set;
+ 	if (common->features & CCU_FEATURE_UPDATE_BIT)
+ 		reg |= CCU_SUNXI_UPDATE_BIT;
+ 	writel(reg | gate, common->base + common->reg);
+-- 
+2.43.0
+

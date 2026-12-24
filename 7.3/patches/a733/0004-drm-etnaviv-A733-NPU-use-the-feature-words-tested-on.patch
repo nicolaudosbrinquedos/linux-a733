@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 12:55:12 +0000
+Subject: [PATCH] drm/etnaviv: A733 NPU: use the feature words tested on the
+ Orange Pi 4 Pro
+
+minor_features2 and minor_features10 now match the entry that ran
+MobileNet with results identical to the CPU on Linux 6.18, and SH_EU module
+clock gating is disabled for this core as for the VIPNano-SI+.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/gpu/drm/etnaviv/etnaviv_gpu.c  | 1 +
+ drivers/gpu/drm/etnaviv/etnaviv_hwdb.c | 4 ++--
+ 2 files changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/etnaviv/etnaviv_gpu.c b/drivers/gpu/drm/etnaviv/etnaviv_gpu.c
+index 63863af9a..9a912f5d8 100644
+--- a/drivers/gpu/drm/etnaviv/etnaviv_gpu.c
++++ b/drivers/gpu/drm/etnaviv/etnaviv_gpu.c
+@@ -700,6 +700,7 @@ static void etnaviv_gpu_enable_mlcg(struct etnaviv_gpu *gpu)
+ 	/* Disable SH_EU clock gating on affected core revisions. */
+ 	if (etnaviv_is_model_rev(gpu, 0x8000, 0x7200) ||
+ 	    etnaviv_is_model_rev(gpu, 0x8000, 0x8002) ||
++	    etnaviv_is_model_rev(gpu, 0x9000, 0x9202) ||
+ 	    etnaviv_is_model_rev(gpu, 0x9200, 0x6304))
+ 		pmc |= VIVS_PM_MODULE_CONTROLS_DISABLE_MODULE_CLOCK_GATING_SH_EU;
+ 
+diff --git a/drivers/gpu/drm/etnaviv/etnaviv_hwdb.c b/drivers/gpu/drm/etnaviv/etnaviv_hwdb.c
+index 1f4760678..91f256d94 100644
+--- a/drivers/gpu/drm/etnaviv/etnaviv_hwdb.c
++++ b/drivers/gpu/drm/etnaviv/etnaviv_hwdb.c
+@@ -313,7 +313,7 @@ static const struct etnaviv_chip_identity etnaviv_chip_identities[] = {
+ 		.features = 0xe0287cac,
+ 		.minor_features0 = 0xc1799eff,
+ 		.minor_features1 = 0xfefbfadb,
+-		.minor_features2 = 0xeb9d6ebf,
++		.minor_features2 = 0xeb9d6fbf,
+ 		.minor_features3 = 0xedfffced,
+ 		.minor_features4 = 0xd30dafc7,
+ 		.minor_features5 = 0x7b5ac333,
+@@ -321,7 +321,7 @@ static const struct etnaviv_chip_identity etnaviv_chip_identities[] = {
+ 		.minor_features7 = 0x03fffa6f,
+ 		.minor_features8 = 0x00fe0ef0,
+ 		.minor_features9 = 0x0088003c,
+-		.minor_features10 = 0x10c0c0c0,
++		.minor_features10 = 0x108048c0,
+ 		.minor_features11 = 0x00000010,
+ 	},
+ };
+-- 
+2.43.0
+

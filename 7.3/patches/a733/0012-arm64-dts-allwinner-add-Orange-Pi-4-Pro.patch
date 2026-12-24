@@ -1,0 +1,721 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 13:12:58 +0000
+Subject: [PATCH] arm64: dts: allwinner: add Orange Pi 4 Pro
+
+Every node has a source for this board: the board manual, the device tree
+of Orange Pi or a test on the board.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ arch/arm64/boot/dts/allwinner/Makefile        |   1 +
+ .../allwinner/sun60i-a733-orangepi-4-pro.dts  | 684 ++++++++++++++++++
+ 2 files changed, 685 insertions(+)
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+
+diff --git a/arch/arm64/boot/dts/allwinner/Makefile b/arch/arm64/boot/dts/allwinner/Makefile
+index 3f5057aef..b0fd334c9 100644
+--- a/arch/arm64/boot/dts/allwinner/Makefile
++++ b/arch/arm64/boot/dts/allwinner/Makefile
+@@ -64,6 +64,7 @@ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg35xx-h.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg35xx-plus.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg35xx-sp.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-cubie-a7a.dtb
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-cubie-a7s.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-a527-cubie-a5e.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-h728-x96qpro+.dtb
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+new file mode 100644
+index 000000000..1240b3a50
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+@@ -0,0 +1,684 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro (Allwinner A733), Linux 7.3.
++ *
++ * Every node describes something this board has. Sources: the board manual
++ * v1.4, the board device tree of Orange Pi (6.6 BSP), the A733 datasheet for
++ * the pin functions, and what was tested on the board with Linux 6.18.
++ */
++
++/dts-v1/;
++
++#include "sun60i-a733.dtsi"
++#include "sun60i-a733-cpu-opp.dtsi"
++
++#include <dt-bindings/clock/sun60i-a733-serdes-ccu.h>
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/interrupt-controller/irq.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	model = "Orange Pi 4 Pro";
++	compatible = "xunlong,orangepi-4-pro", "allwinner,sun60i-a733";
++
++	aliases {
++		ethernet0 = &gmac0;
++		mmc0 = &mmc0;
++		rtc0 = &hym8563;
++		rtc1 = &rtc;
++		serial0 = &uart0;
++		serial1 = &uart1;
++	};
++
++	chosen {
++		stdout-path = "serial0:115200n8";
++	};
++
++	reserved-memory {
++		#address-cells = <2>;
++		#size-cells = <2>;
++		ranges;
++
++		/* Vendor BL31 and secure world */
++		tf-a@48000000 {
++			reg = <0x0 0x48000000 0x0 0x1000000>;
++			no-map;
++		};
++	};
++
++	bt-rfkill {
++		compatible = "rfkill-gpio";
++		label = "aic8800-bt";
++		radio-type = "bluetooth";
++		shutdown-gpios = <&r_pio 1 2 GPIO_ACTIVE_HIGH>; /* PM2 */
++	};
++
++	ext_osc32k: ext-osc32k-clk {
++		#clock-cells = <0>;
++		compatible = "fixed-clock";
++		clock-frequency = <32768>;
++		clock-output-names = "ext_osc32k";
++	};
++
++	hdmi-connector {
++		compatible = "hdmi-connector";
++		type = "a";
++
++		port {
++			hdmi_con_in: endpoint {
++				remote-endpoint = <&hdmi_out_con>;
++			};
++		};
++	};
++
++	/* 3.5 mm jack, on-board microphone and speaker connector */
++	analog-sound {
++		compatible = "simple-audio-card";
++		simple-audio-card,name = "ES8389";
++		simple-audio-card,format = "i2s";
++		simple-audio-card,mclk-fs = <256>;
++		simple-audio-card,bitclock-master = <&analog_sound_cpu>;
++		simple-audio-card,frame-master = <&analog_sound_cpu>;
++
++		analog_sound_cpu: simple-audio-card,cpu {
++			sound-dai = <&i2s4>;
++			dai-tdm-slot-num = <2>;
++			dai-tdm-slot-width = <32>;
++		};
++
++		simple-audio-card,codec {
++			sound-dai = <&es8389>;
++		};
++	};
++
++	hdmi-sound {
++		compatible = "simple-audio-card";
++		simple-audio-card,name = "allwinner-hdmi";
++		simple-audio-card,format = "i2s";
++		simple-audio-card,mclk-fs = <128>;
++		simple-audio-card,bitclock-master = <&hdmi_sound_cpu>;
++		simple-audio-card,frame-master = <&hdmi_sound_cpu>;
++
++		hdmi_sound_cpu: simple-audio-card,cpu {
++			sound-dai = <&i2s3>;
++			dai-tdm-slot-num = <2>;
++			dai-tdm-slot-width = <32>;
++		};
++
++		simple-audio-card,codec {
++			sound-dai = <&hdmi>;
++		};
++	};
++
++	leds {
++		compatible = "gpio-leds";
++
++		led-0 {
++			label = "status_led";
++			function = LED_FUNCTION_STATUS;
++			gpios = <&pio 1 6 GPIO_ACTIVE_HIGH>; /* PB6 */
++			linux,default-trigger = "heartbeat";
++		};
++	};
++
++	reg_vcc5v: vcc5v {
++		compatible = "regulator-fixed";
++		regulator-name = "vcc-5v";
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		regulator-always-on;
++	};
++
++	/* SD slot supply: DC1SW2, already on at hand-off */
++	reg_sd_3v3: sd-3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "vcc-sd";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		vin-supply = <&reg_swout2>;
++		regulator-always-on;
++	};
++
++	reg_pcie_3v3: pcie-3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "pcie-slot-3v3";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		gpio = <&r_pio 0 3 GPIO_ACTIVE_HIGH>; /* PL3 */
++		enable-active-high;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++
++	reg_usb0_vbus: usb0-vbus {
++		compatible = "regulator-fixed";
++		regulator-name = "usb0-vbus";
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		vin-supply = <&reg_vcc5v>;
++		regulator-always-on;
++	};
++
++	reg_usb1_vbus: usb1-vbus {
++		compatible = "regulator-fixed";
++		regulator-name = "usb1-vbus";
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		vin-supply = <&reg_vcc5v>;
++		gpio = <&pio 1 7 GPIO_ACTIVE_LOW>; /* PB7 */
++		regulator-always-on;
++	};
++
++	reg_usb_hub: usb-hub-5v {
++		compatible = "regulator-fixed";
++		regulator-name = "usb-hub-power";
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++		vin-supply = <&reg_vcc5v>;
++		gpio = <&pio 1 8 GPIO_ACTIVE_HIGH>; /* PB8 */
++		enable-active-high;
++		regulator-always-on;
++	};
++
++	wifi_pwrseq: wifi-pwrseq {
++		compatible = "mmc-pwrseq-simple";
++		reset-gpios = <&r_pio 1 1 GPIO_ACTIVE_LOW>; /* PM1 */
++		post-power-on-delay-ms = <200>;
++	};
++};
++
++&combophy0 {
++	status = "okay";
++};
++
++&combophy1 {
++	status = "okay";
++};
++
++&cpu0 {
++	cpu-supply = <&reg_dcdc5>;
++};
++
++&cpu1 {
++	cpu-supply = <&reg_dcdc5>;
++};
++
++&cpu2 {
++	cpu-supply = <&reg_dcdc5>;
++};
++
++&cpu3 {
++	cpu-supply = <&reg_dcdc5>;
++};
++
++&cpu4 {
++	cpu-supply = <&reg_dcdc5>;
++};
++
++&cpu5 {
++	cpu-supply = <&reg_dcdc5>;
++};
++
++&cpu6 {
++	cpu-supply = <&reg_dcdc3>;
++};
++
++&cpu7 {
++	cpu-supply = <&reg_dcdc3>;
++};
++
++&de {
++	status = "okay";
++};
++
++&ehci0 {
++	status = "okay";
++};
++
++&ehci1 {
++	status = "okay";
++};
++
++&gmac0 {
++	/*
++	 * The RGMII TX clock comes from the 125 MHz output of the PHY, and the
++	 * PHY itself runs from the 25 MHz clock of the SoC. Both MAC and PHY
++	 * delays below are the ones in use on 6.18.
++	 */
++	clocks = <&ccu CLK_BUS_GMAC0>, <&ccu CLK_MBUS_GMAC0>,
++		 <&ccu CLK_GMAC_PTP>, <&ccu CLK_GMAC0_PHY>;
++	clock-names = "stmmaceth", "mbus", "ptp_ref", "phy";
++	assigned-clocks = <&ccu CLK_GMAC0_PHY>;
++	assigned-clock-rates = <25000000>;
++	allwinner,ext-tx-clk;
++	phy-mode = "rgmii-id";
++	tx-internal-delay-ps = <1200>;
++	rx-internal-delay-ps = <1000>;
++	phy-handle = <&ext_rgmii_phy>;
++	phy-supply = <&reg_swout1>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&rgmii0_pins>;
++	status = "okay";
++};
++
++&gpu {
++	power-supply = <&reg_dcdc4>;
++	status = "okay";
++};
++
++/*
++ * The GPU rail stays at the 800 mV set by the firmware. 1008 MHz at this
++ * voltage was measured on this board (6.18 and the vendor 6.6 kernel).
++ */
++&gpu_opp_table {
++	opp-800000000 {
++		opp-microvolt = <800000>;
++	};
++
++	opp-1008000000 {
++		opp-microvolt = <800000>;
++	};
++};
++
++&hdmi {
++	hvcc-supply = <&reg_cldo2>;
++	status = "okay";
++};
++
++&hdmi_out {
++	hdmi_out_con: endpoint {
++		remote-endpoint = <&hdmi_con_in>;
++	};
++};
++
++&i2c7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c7_pins>;
++	clock-frequency = <400000>;
++	status = "okay";
++
++	es8389: audio-codec@10 {
++		compatible = "everest,es8389";
++		reg = <0x10>;
++		#sound-dai-cells = <0>;
++	};
++};
++
++&i2s3 {
++	/* 48 kHz family from PLL_AUDIO1, 44.1 kHz family from PLL_AUDIO0 */
++	assigned-clocks = <&ccu CLK_PLL_AUDIO1>,
++			  <&ccu CLK_PLL_AUDIO1_DIV5>,
++			  <&ccu CLK_PLL_AUDIO0_4X>;
++	assigned-clock-rates = <3072000000>, <614400000>, <90316800>;
++	status = "okay";
++};
++
++&i2s4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2s4_pins>;
++	status = "okay";
++};
++
++&mdio0 {
++	/* Motorcomm YT8531 */
++	ext_rgmii_phy: ethernet-phy@1 {
++		compatible = "ethernet-phy-ieee802.3-c22";
++		reg = <1>;
++		max-speed = <1000>;
++		motorcomm,clk-out-frequency-hz = <125000000>;
++		rx-internal-delay-ps = <1900>;
++		tx-internal-delay-ps = <150>;
++		motorcomm,auto-sleep-disabled;
++		motorcomm,keep-pll-enabled;
++		eee-broken-100tx;
++		eee-broken-1000t;
++
++		leds {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			led@1 {
++				reg = <1>;
++				color = <LED_COLOR_ID_AMBER>;
++				function = LED_FUNCTION_LAN;
++				linux,default-trigger = "netdev";
++			};
++
++			led@2 {
++				reg = <2>;
++				color = <LED_COLOR_ID_GREEN>;
++				function = LED_FUNCTION_LAN;
++				linux,default-trigger = "netdev";
++			};
++		};
++	};
++};
++
++&mmc0 {
++	/* Unlike the Cubie A7A, PF6 reads high with a card inserted */
++	cd-gpios = <&pio 5 6 (GPIO_ACTIVE_HIGH | GPIO_PULL_UP)>; /* PF6 */
++	vmmc-supply = <&reg_sd_3v3>;
++	vqmmc-supply = <&reg_sd_3v3>;
++	max-frequency = <50000000>;
++	bus-width = <4>;
++	no-1-8-v;
++	no-mmc;
++	no-sdio;
++	status = "okay";
++};
++
++/* AIC8800D80 WiFi */
++&mmc1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&mmc1_pins>;
++	vmmc-supply = <&reg_dcdc1>;
++	vqmmc-supply = <&reg_cldo1>;
++	mmc-pwrseq = <&wifi_pwrseq>;
++	max-frequency = <50000000>;
++	bus-width = <4>;
++	non-removable;
++	keep-power-in-suspend;
++	no-mmc;
++	no-sd;
++	status = "okay";
++};
++
++&mmu_aw {
++	status = "okay";
++};
++
++&npu {
++	assigned-clocks = <&ccu CLK_NPU>;
++	assigned-clock-rates = <492000000>;
++	status = "okay";
++};
++
++&ohci0 {
++	status = "okay";
++};
++
++&ohci1 {
++	status = "okay";
++};
++
++&pcie {
++	reset-gpios = <&pio 3 22 GPIO_ACTIVE_LOW>; /* PD22 */
++	vpcie3v3-supply = <&reg_pcie_3v3>;
++	status = "okay";
++};
++
++&pio {
++	/*
++	 * Only the banks whose rail is known on this board. PB, PC, PD and PI
++	 * work with what the firmware left on and are not described.
++	 */
++	vcc-pf-supply = <&reg_swout2>;
++	vcc-pg-supply = <&reg_bldo5>;
++	vcc-ph-supply = <&reg_swout2>;
++	vcc-pj-supply = <&reg_bldo2>;
++	vcc-pk-supply = <&reg_bldo1>;
++
++	i2c7_pins: i2c7-pins {
++		pins = "PJ22", "PJ23";
++		allwinner,pinmux = <6>;
++		function = "i2c7";
++		drive-strength = <10>;
++		bias-pull-up;
++	};
++
++	i2s4_pins: i2s4-pins {
++		pins = "PK0", "PK1", "PK2", "PK3", "PK4";
++		allwinner,pinmux = <4>;
++		function = "i2s4";
++		drive-strength = <20>;
++		bias-disable;
++	};
++
++	mmc1_pins: mmc1-pins {
++		pins = "PG0", "PG1", "PG2", "PG3", "PG4", "PG5";
++		allwinner,pinmux = <2>;
++		function = "mmc1";
++		drive-strength = <20>;
++		bias-pull-up;
++	};
++
++	rgmii0_pins: rgmii0-pins {
++		pins = "PH0", "PH1", "PH2", "PH3", "PH4", "PH5", "PH6",
++		       "PH7", "PH8", "PH9", "PH10", "PH11", "PH12",
++		       "PH13", "PH14", "PH15";
++		allwinner,pinmux = <5>;
++		function = "gmac0";
++		drive-strength = <20>;
++		bias-pull-up;
++	};
++
++	spi0_pc_pins: spi0-pc-pins {
++		pins = "PC2", "PC4", "PC12";
++		allwinner,pinmux = <5>;
++		function = "spi0";
++		drive-strength = <20>;
++	};
++
++	spi0_cs_pin: spi0-cs-pin {
++		pins = "PC3";
++		allwinner,pinmux = <5>;
++		function = "spi0";
++		drive-strength = <20>;
++		bias-pull-up;
++	};
++
++	uart0_pins: uart0-pins {
++		pins = "PB9", "PB10";
++		allwinner,pinmux = <2>;
++		function = "uart0";
++	};
++
++	uart1_pins: uart1-pins {
++		pins = "PG6", "PG7", "PG8", "PG9";
++		allwinner,pinmux = <2>;
++		function = "uart1";
++	};
++};
++
++&r_i2c0 {
++	status = "okay";
++
++	axp318w: pmic@36 {
++		compatible = "x-powers,axp318w";
++		reg = <0x36>;
++		interrupt-controller;
++		#interrupt-cells = <1>;
++		interrupt-parent = <&nmi_intc>;
++		interrupts = <0 IRQ_TYPE_LEVEL_LOW>;
++
++		/*
++		 * Only the rails with a known consumer on this board are listed.
++		 * The others keep what the firmware set: without a node the
++		 * regulator core neither changes nor switches them off.
++		 */
++		regulators {
++			reg_dcdc1: dcdc1 {
++				regulator-always-on;
++				regulator-min-microvolt = <3300000>;
++				regulator-max-microvolt = <3300000>;
++				regulator-name = "vcc-3v3-dcdc1";
++			};
++
++			reg_dcdc2: dcdc2 {
++				regulator-always-on;
++				regulator-name = "vdd-npu";
++			};
++
++			reg_dcdc3: dcdc3 {
++				regulator-always-on;
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <1050000>;
++				regulator-ramp-delay = <250>;
++				regulator-name = "vdd-cpub";
++			};
++
++			/* See the comment at gpu_opp_table */
++			reg_dcdc4: dcdc4 {
++				regulator-always-on;
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
++				regulator-name = "vdd-gpu";
++			};
++
++			reg_dcdc5: dcdc5 {
++				regulator-always-on;
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <1000000>;
++				regulator-ramp-delay = <250>;
++				regulator-name = "vdd-cpul";
++			};
++
++			reg_swout1: swout1 {
++				regulator-always-on;
++				regulator-name = "dc1sw1";
++			};
++
++			reg_swout2: swout2 {
++				regulator-always-on;
++				regulator-name = "dc1sw2";
++			};
++
++			reg_bldo1: bldo1 {
++				regulator-always-on;
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-name = "vcc-pk";
++			};
++
++			reg_bldo2: bldo2 {
++				regulator-always-on;
++				regulator-name = "vcc-pj";
++			};
++
++			reg_bldo5: bldo5 {
++				regulator-always-on;
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-name = "vcc-pg";
++			};
++
++			reg_cldo1: cldo1 {
++				regulator-always-on;
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-name = "vcc-pm-wifi-io";
++			};
++
++			reg_cldo2: cldo2 {
++				regulator-always-on;
++				regulator-name = "vcc18-hdmi";
++			};
++
++			reg_cldo5: cldo5 {
++				regulator-always-on;
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-name = "vcc-serdes";
++			};
++		};
++	};
++};
++
++&r_pio {
++	/* vcc-pl-supply (aldo1) would create a circular dependency */
++	vcc-pm-supply = <&reg_cldo1>;
++
++	r_i2c2_pins: r-i2c2-pins {
++		pins = "PL10", "PL11";
++		allwinner,pinmux = <3>;
++		function = "r_i2c2";
++		drive-strength = <10>;
++		bias-pull-up;
++	};
++};
++
++&r_i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&r_i2c2_pins>;
++	clock-frequency = <400000>;
++	status = "okay";
++
++	hym8563: rtc@51 {
++		compatible = "haoyu,hym8563";
++		reg = <0x51>;
++		#clock-cells = <0>;
++	};
++};
++
++&rtc {
++	clocks = <&r_ccu CLK_BUS_R_RTC>, <&osc26M>,
++		 <&r_ccu CLK_R_AHB>, <&ext_osc32k>;
++	clock-names = "bus", "hosc", "ahb", "ext-osc32k";
++	assigned-clocks = <&rtc CLK_OSC32K>;
++	assigned-clock-rates = <32768>;
++};
++
++&spi0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&spi0_pc_pins>, <&spi0_cs_pin>;
++	status = "okay";
++
++	/* Boot flash: boot0, ATF and the UEFI firmware live here */
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <8000000>;
++	};
++};
++
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_pins>;
++	status = "okay";
++};
++
++/* AIC8800D80 Bluetooth */
++&uart1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart1_pins>;
++	uart-has-rtscts;
++	status = "okay";
++};
++
++&usb3 {
++	vbus-supply = <&reg_usb1_vbus>;
++	assigned-clocks = <&serdes_ccu CLK_SERDES_USB3_UTMI>,
++			  <&ccu CLK_USB2_SUSPEND>,
++			  <&ccu CLK_USB2_U2_REF>,
++			  <&ccu CLK_USB2_MF>,
++			  <&ccu CLK_USB2_U3_UTMI>,
++			  <&ccu CLK_USB2_U2_PIPE>;
++	assigned-clock-parents = <&ccu CLK_USB2_U2_REF>,
++				 <&ccu CLK_SYS_24M>,
++				 <&ccu CLK_SYS_24M>,
++				 <&ccu CLK_SYS_24M>;
++	assigned-clock-rates = <0>, <0>, <0>, <0>, <300000000>, <480000000>;
++	status = "okay";
++};
++
++&usbphy {
++	usb0_vbus-supply = <&reg_usb0_vbus>;
++	usb1_vbus-supply = <&reg_usb_hub>;
++	status = "okay";
++};
++
++&ve0 {
++	assigned-clocks = <&ccu CLK_PLL_VE0>;
++	assigned-clock-rates = <624000000>;
++	status = "okay";
++};
++
++&ve1 {
++	status = "okay";
++};
++
++&ve2 {
++	assigned-clocks = <&ccu CLK_PLL_VE1>;
++	assigned-clock-rates = <624000000>;
++	status = "okay";
++};
+-- 
+2.43.0
+

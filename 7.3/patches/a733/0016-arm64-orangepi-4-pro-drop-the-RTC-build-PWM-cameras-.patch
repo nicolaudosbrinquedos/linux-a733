@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 13:35:16 +0000
+Subject: [PATCH] arm64: orangepi-4-pro: drop the RTC, build PWM, cameras and
+ MIPI PHY
+
+The board has no battery backed RTC.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../allwinner/sun60i-a733-orangepi-4-pro.dts  | 23 -------------------
+ arch/arm64/configs/orangepi4pro_defconfig     |  8 ++++---
+ 2 files changed, 5 insertions(+), 26 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+index 1240b3a50..4661735ab 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+@@ -24,8 +24,6 @@ / {
+ 	aliases {
+ 		ethernet0 = &gmac0;
+ 		mmc0 = &mmc0;
+-		rtc0 = &hym8563;
+-		rtc1 = &rtc;
+ 		serial0 = &uart0;
+ 		serial1 = &uart1;
+ 	};
+@@ -587,27 +585,6 @@ reg_cldo5: cldo5 {
+ &r_pio {
+ 	/* vcc-pl-supply (aldo1) would create a circular dependency */
+ 	vcc-pm-supply = <&reg_cldo1>;
+-
+-	r_i2c2_pins: r-i2c2-pins {
+-		pins = "PL10", "PL11";
+-		allwinner,pinmux = <3>;
+-		function = "r_i2c2";
+-		drive-strength = <10>;
+-		bias-pull-up;
+-	};
+-};
+-
+-&r_i2c2 {
+-	pinctrl-names = "default";
+-	pinctrl-0 = <&r_i2c2_pins>;
+-	clock-frequency = <400000>;
+-	status = "okay";
+-
+-	hym8563: rtc@51 {
+-		compatible = "haoyu,hym8563";
+-		reg = <0x51>;
+-		#clock-cells = <0>;
+-	};
+ };
+ 
+ &rtc {
+diff --git a/arch/arm64/configs/orangepi4pro_defconfig b/arch/arm64/configs/orangepi4pro_defconfig
+index ce74cf315..1256ba775 100644
+--- a/arch/arm64/configs/orangepi4pro_defconfig
++++ b/arch/arm64/configs/orangepi4pro_defconfig
+@@ -955,7 +955,7 @@ CONFIG_MPL3115=m
+ CONFIG_PWM_GPIO=m
+ CONFIG_PHY_CAN_TRANSCEIVER=m
+ CONFIG_PHY_SUN4I_USB=y
+-CONFIG_PHY_SUN6I_MIPI_DPHY=m
++CONFIG_PHY_SUN6I_MIPI_DPHY=y
+ CONFIG_PHY_CADENCE_TORRENT=m
+ CONFIG_PHY_CADENCE_SIERRA=m
+ CONFIG_PHY_QCOM_USB_HS=m
+@@ -1141,9 +1141,8 @@ CONFIG_SND_SUN4I_I2S=m
+ CONFIG_SND_SOC_HDMI_CODEC=m
+ CONFIG_DEVFREQ_GOV_SIMPLE_ONDEMAND=y
+ # Thermal, cpufreq
+-# Analog audio (ES8389) and the RTC chip on the board
++# Analog audio (ES8389)
+ CONFIG_SND_SOC_ES8389=m
+-CONFIG_RTC_DRV_HYM8563=y
+ CONFIG_THERMAL_DEFAULT_GOV_STEP_WISE=y
+ CONFIG_ARM_ALLWINNER_SUN50I_CPUFREQ_NVMEM=y
+ CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
+@@ -1159,3 +1158,6 @@ CONFIG_IPV6_MULTIPLE_TABLES=y
+ # CONFIG_STRICT_DEVMEM is not set
+ CONFIG_BACKLIGHT_CLASS_DEVICE=y
+ CONFIG_SND_SIMPLE_CARD=m
++CONFIG_PWM_SUNXI_BSP=y
++CONFIG_BACKLIGHT_PWM=m
++CONFIG_VIDEO_SUNXI_VIN_BSP=m
+-- 
+2.43.0
+

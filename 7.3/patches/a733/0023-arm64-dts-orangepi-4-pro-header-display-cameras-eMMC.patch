@@ -1,0 +1,1651 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 13:41:21 +0000
+Subject: [PATCH] arm64: dts: orangepi-4-pro: header, display, cameras, eMMC
+ and USB device
+
+Each optional function is an overlay, off by default as the manual describes.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ arch/arm64/boot/dts/allwinner/Makefile        |  21 ++
+ .../sun60i-a733-orangepi-4-pro-cam1.dtso      |  85 ++++++
+ .../sun60i-a733-orangepi-4-pro-cam2.dtso      |  80 ++++++
+ .../sun60i-a733-orangepi-4-pro-emmc.dtso      |  26 ++
+ .../sun60i-a733-orangepi-4-pro-i2c0.dtso      |  13 +
+ .../sun60i-a733-orangepi-4-pro-i2c1.dtso      |  13 +
+ .../sun60i-a733-orangepi-4-pro-i2c2.dtso      |  13 +
+ .../sun60i-a733-orangepi-4-pro-i2c3.dtso      |  13 +
+ .../sun60i-a733-orangepi-4-pro-lcd.dtso       |  96 +++++++
+ .../sun60i-a733-orangepi-4-pro-pwm0.dtso      |  18 ++
+ .../sun60i-a733-orangepi-4-pro-pwm2.dtso      |  18 ++
+ .../sun60i-a733-orangepi-4-pro-pwm3.dtso      |  18 ++
+ .../sun60i-a733-orangepi-4-pro-pwm4.dtso      |  18 ++
+ .../sun60i-a733-orangepi-4-pro-pwm5.dtso      |  18 ++
+ .../sun60i-a733-orangepi-4-pro-pwm6.dtso      |  18 ++
+ .../sun60i-a733-orangepi-4-pro-pwm7.dtso      |  18 ++
+ .../sun60i-a733-orangepi-4-pro-spi3.dtso      |  27 ++
+ .../sun60i-a733-orangepi-4-pro-spwm2.dtso     |  18 ++
+ .../sun60i-a733-orangepi-4-pro-uart7.dtso     |  13 +
+ .../sun60i-a733-orangepi-4-pro-uart8.dtso     |  13 +
+ ...sun60i-a733-orangepi-4-pro-usb-device.dtso |  14 +
+ .../allwinner/sun60i-a733-orangepi-4-pro.dts  | 220 +++++++++++++++
+ .../boot/dts/allwinner/sun60i-a733-pwm.dtsi   | 265 ++++++++++++++++++
+ .../boot/dts/allwinner/sun60i-a733-vin.dtsi   | 158 +++++++++++
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 163 ++++++++++-
+ 25 files changed, 1376 insertions(+), 1 deletion(-)
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-cam1.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-cam2.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-emmc.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c0.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c1.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c2.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c3.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-lcd.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm0.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm2.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm3.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm4.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm5.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm6.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm7.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-spi3.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-spwm2.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-uart7.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-uart8.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb-device.dtso
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-pwm.dtsi
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-vin.dtsi
+
+diff --git a/arch/arm64/boot/dts/allwinner/Makefile b/arch/arm64/boot/dts/allwinner/Makefile
+index b0fd334c9..08b2f26ea 100644
+--- a/arch/arm64/boot/dts/allwinner/Makefile
++++ b/arch/arm64/boot/dts/allwinner/Makefile
+@@ -64,7 +64,28 @@ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg35xx-h.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg35xx-plus.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg35xx-sp.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-cubie-a7a.dtb
++DTC_FLAGS_sun60i-a733-orangepi-4-pro := -@
+ dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro.dtb
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-cam1.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-cam2.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-emmc.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-i2c0.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-i2c1.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-i2c2.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-i2c3.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-lcd.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-pwm0.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-pwm2.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-pwm3.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-pwm4.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-pwm5.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-pwm6.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-pwm7.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-spi3.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-spwm2.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-uart7.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-uart8.dtbo
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-usb-device.dtbo
+ dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-cubie-a7s.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-a527-cubie-a5e.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-h728-x96qpro+.dtb
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-cam1.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-cam1.dtso
+new file mode 100644
+index 000000000..434ebbec7
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-cam1.dtso
+@@ -0,0 +1,85 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: IMX219 on the CAM1 connector, as /dev/video0.
++ * Its I2C bus shares PB9/PB10 with the debug UART, which goes away.
++ */
++
++/dts-v1/;
++/plugin/;
++
++#include <dt-bindings/gpio/gpio.h>
++
++/* These pins belong to the debug console otherwise */
++&uart0 {
++	status = "disabled";
++};
++
++&csi2 {
++	status = "okay";
++};
++
++&i2c8 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c8_pins>;
++	clock-frequency = <400000>;
++	status = "okay";
++};
++
++&isp00 {
++	status = "okay";
++};
++
++&mipi2 {
++	pinctrl-names = "mipi2-default", "mipi2-sleep";
++	pinctrl-0 = <&mipi2_pins>;
++	pinctrl-1 = <&mipi2_sleep_pins>;
++	status = "okay";
++};
++
++&scaler00 {
++	status = "okay";
++};
++
++&tdm0 {
++	status = "okay";
++};
++
++&vinc00 {
++	status = "okay";
++};
++
++&vind0 {
++	#address-cells = <1>;
++	#size-cells = <1>;
++	pinctrl-names = "mclk0-default", "mclk0-sleep",
++			"mclk1-default", "mclk1-sleep";
++	pinctrl-0 = <&csi_mclk0_pin>;
++	pinctrl-1 = <&csi_mclk0_sleep_pin>;
++	pinctrl-2 = <&csi_mclk1_pin>;
++	pinctrl-3 = <&csi_mclk1_sleep_pin>;
++	vind_mclkpin-supply = <&reg_bldo1>;
++	vind_mclkpin_vol = <1800000>;
++	vind_mcsipin-supply = <&reg_bldo1>;
++	vind_mcsipin_vol = <1800000>;
++	vind_mipipin-supply = <&reg_bldo1>;
++	vind_mipipin_vol = <1800000>;
++	status = "okay";
++
++	sensor0: sensor@5812000 {
++		compatible = "allwinner,sunxi-sensor";
++		device_type = "sensor0";
++		reg = <0x05812000 0x10>;
++		device_id = <0>;
++		sensor0_mname = "imx219";
++		sensor0_twi_cci_id = <8>;
++		sensor0_twi_addr = <0x20>;
++		sensor0_mclk_id = <1>;
++		sensor0_pos = "rear";
++		sensor0_isp_used = <1>;
++		sensor0_fmt = <1>;
++		sensor0_stby_mode = <0>;
++		sensor0_vflip = <0>;
++		sensor0_hflip = <0>;
++		sensor0_pwdn = <&pio 3 8 GPIO_ACTIVE_HIGH>;
++	};
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-cam2.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-cam2.dtso
+new file mode 100644
+index 000000000..df1ec8ceb
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-cam2.dtso
+@@ -0,0 +1,80 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: OV13850 on the CAM2 connector, as /dev/video8
++ */
++
++/dts-v1/;
++/plugin/;
++
++#include <dt-bindings/gpio/gpio.h>
++
++&csi1 {
++	status = "okay";
++};
++
++&i2c9 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c9_pins>;
++	clock-frequency = <100000>;
++	status = "okay";
++};
++
++&isp00 {
++	status = "okay";
++};
++
++&mipi1 {
++	pinctrl-names = "mipi1-default", "mipi1-sleep";
++	pinctrl-0 = <&mipi1_pins>;
++	pinctrl-1 = <&mipi1_sleep_pins>;
++	status = "okay";
++};
++
++&scaler20 {
++	status = "okay";
++};
++
++&tdm0 {
++	status = "okay";
++};
++
++&vinc20 {
++	status = "okay";
++};
++
++&vind0 {
++	#address-cells = <1>;
++	#size-cells = <1>;
++	pinctrl-names = "mclk0-default", "mclk0-sleep",
++			"mclk1-default", "mclk1-sleep";
++	pinctrl-0 = <&csi_mclk0_pin>;
++	pinctrl-1 = <&csi_mclk0_sleep_pin>;
++	pinctrl-2 = <&csi_mclk1_pin>;
++	pinctrl-3 = <&csi_mclk1_sleep_pin>;
++	vind_mclkpin-supply = <&reg_bldo1>;
++	vind_mclkpin_vol = <1800000>;
++	vind_mcsipin-supply = <&reg_bldo1>;
++	vind_mcsipin_vol = <1800000>;
++	vind_mipipin-supply = <&reg_bldo1>;
++	vind_mipipin_vol = <1800000>;
++	status = "okay";
++
++	sensor1: sensor@5812010 {
++		compatible = "allwinner,sunxi-sensor";
++		device_type = "sensor1";
++		reg = <0x05812010 0x10>;
++		device_id = <1>;
++		sensor1_mname = "ov13850_mipi";
++		sensor1_twi_cci_id = <9>;
++		sensor1_twi_addr = <0x20>;
++		sensor1_mclk_id = <0>;
++		sensor1_pos = "rear";
++		sensor1_isp_used = <1>;
++		sensor1_fmt = <1>;
++		sensor1_stby_mode = <0>;
++		sensor1_vflip = <0>;
++		sensor1_hflip = <0>;
++		sensor1_reset = <&pio 4 13 GPIO_ACTIVE_LOW>;
++		sensor1_pwdn = <&pio 4 6 GPIO_ACTIVE_HIGH>;
++	};
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-emmc.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-emmc.dtso
+new file mode 100644
+index 000000000..cfff22dae
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-emmc.dtso
+@@ -0,0 +1,26 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: the eMMC module socket
++ */
++
++/dts-v1/;
++/plugin/;
++
++&{/aliases} {
++	mmc2 = "/soc/mmc@4022000";
++};
++
++&mmc2 {
++	bus-width = <8>;
++	cap-mmc-hw-reset;
++	max-frequency = <200000000>;
++	mmc-ddr-1_8v;
++	mmc-hs200-1_8v;
++	mmc-hs400-1_8v;
++	no-sd;
++	no-sdio;
++	non-removable;
++	vmmc-supply = <&reg_swout2>;
++	vqmmc-supply = <&reg_cldo5>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c0.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c0.dtso
+new file mode 100644
+index 000000000..0cccc9202
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c0.dtso
+@@ -0,0 +1,13 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: I2C0 on the 40 pin header
++ */
++
++/dts-v1/;
++/plugin/;
++
++&i2c0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c0_pins>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c1.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c1.dtso
+new file mode 100644
+index 000000000..ec9100cb2
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c1.dtso
+@@ -0,0 +1,13 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: I2C1 on the 40 pin header
++ */
++
++/dts-v1/;
++/plugin/;
++
++&i2c1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c1_pins>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c2.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c2.dtso
+new file mode 100644
+index 000000000..4d13a93c7
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c2.dtso
+@@ -0,0 +1,13 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: I2C2 on the 40 pin header
++ */
++
++/dts-v1/;
++/plugin/;
++
++&i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c2_pins>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c3.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c3.dtso
+new file mode 100644
+index 000000000..81bfd3a8c
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-i2c3.dtso
+@@ -0,0 +1,13 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: I2C3 on the 40 pin header
++ */
++
++/dts-v1/;
++/plugin/;
++
++&i2c3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c3_pins>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-lcd.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-lcd.dtso
+new file mode 100644
+index 000000000..63817dc7d
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-lcd.dtso
+@@ -0,0 +1,96 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: the 10.1 inch MIPI DSI display with its touch panel
++ */
++
++/dts-v1/;
++/plugin/;
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/interrupt-controller/irq.h>
++
++&{/} {
++	backlight_lcd: backlight-lcd {
++		compatible = "pwm-backlight";
++		pwms = <&pwm1 9 25000 0>;
++		brightness-levels = <0 255>;
++		num-interpolated-steps = <255>;
++		default-brightness-level = <200>;
++	};
++
++	reg_lcd_iovcc: regulator-lcd-iovcc {
++		compatible = "regulator-fixed";
++		regulator-name = "lcd-iovcc";
++		vin-supply = <&reg_bldo2>;
++		gpio = <&pio 10 8 GPIO_ACTIVE_HIGH>; /* PK8 */
++		enable-active-high;
++		startup-delay-us = <10000>;
++	};
++};
++
++&dphy1 {
++	status = "okay";
++};
++
++&dsi1 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&dsi1_pins>;
++	#address-cells = <1>;
++	#size-cells = <0>;
++	status = "okay";
++
++	panel@0 {
++		compatible = "xunlong,orangepi-10inch-dsi";
++		reg = <0>;
++		backlight = <&backlight_lcd>;
++		iovcc-supply = <&reg_lcd_iovcc>;
++		power-supply = <&reg_swout1>;
++		reset-gpios = <&pio 10 7 GPIO_ACTIVE_LOW>; /* PK7 */
++	};
++};
++
++&i2c5 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c5_pins>;
++	clock-frequency = <400000>;
++	#address-cells = <1>;
++	#size-cells = <0>;
++	status = "okay";
++
++	touchscreen@14 {
++		compatible = "goodix,gt9271";
++		reg = <0x14>;
++		interrupt-parent = <&pio>;
++		interrupts = <9 25 IRQ_TYPE_LEVEL_HIGH>; /* PJ25 */
++		irq-gpios = <&pio 9 25 GPIO_ACTIVE_HIGH>;
++		reset-gpios = <&pio 6 10 GPIO_ACTIVE_HIGH>; /* PG10 */
++		AVDD28-supply = <&reg_swout2>;
++		touchscreen-size-x = <1280>;
++		touchscreen-size-y = <800>;
++		touchscreen-inverted-x;
++		touchscreen-swapped-x-y;
++	};
++};
++
++&mixer1 {
++	status = "okay";
++};
++
++&pwm1 {
++	status = "okay";
++};
++
++&pwm1_9 {
++	pinctrl-names = "active", "sleep";
++	pinctrl-0 = <&pwm1_9_pin>;
++	pinctrl-1 = <&pwm1_9_pin>;
++	status = "okay";
++};
++
++&tcon_lcd1 {
++	status = "okay";
++};
++
++&tcon_top_lcd {
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm0.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm0.dtso
+new file mode 100644
+index 000000000..9274366dc
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm0.dtso
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: PWM0-0 on the 40 pin header, channel 0 of its pwmchip
++ */
++
++/dts-v1/;
++/plugin/;
++
++&pwm0 {
++	status = "okay";
++};
++
++&pwm0_0 {
++	pinctrl-names = "active", "sleep";
++	pinctrl-0 = <&pwm0_0_pin>;
++	pinctrl-1 = <&pwm0_0_pin>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm2.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm2.dtso
+new file mode 100644
+index 000000000..aa6f2b142
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm2.dtso
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: PWM0-2 on the 40 pin header, channel 2 of its pwmchip
++ */
++
++/dts-v1/;
++/plugin/;
++
++&pwm0 {
++	status = "okay";
++};
++
++&pwm0_2 {
++	pinctrl-names = "active", "sleep";
++	pinctrl-0 = <&pwm0_2_pin>;
++	pinctrl-1 = <&pwm0_2_pin>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm3.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm3.dtso
+new file mode 100644
+index 000000000..e32a0d872
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm3.dtso
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: PWM0-3 on the 40 pin header, channel 3 of its pwmchip
++ */
++
++/dts-v1/;
++/plugin/;
++
++&pwm0 {
++	status = "okay";
++};
++
++&pwm0_3 {
++	pinctrl-names = "active", "sleep";
++	pinctrl-0 = <&pwm0_3_pin>;
++	pinctrl-1 = <&pwm0_3_pin>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm4.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm4.dtso
+new file mode 100644
+index 000000000..62362f29f
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm4.dtso
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: PWM0-4 on the 40 pin header, channel 4 of its pwmchip
++ */
++
++/dts-v1/;
++/plugin/;
++
++&pwm0 {
++	status = "okay";
++};
++
++&pwm0_4 {
++	pinctrl-names = "active", "sleep";
++	pinctrl-0 = <&pwm0_4_pin>;
++	pinctrl-1 = <&pwm0_4_pin>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm5.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm5.dtso
+new file mode 100644
+index 000000000..6af4cfc98
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm5.dtso
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: PWM0-5 on the 40 pin header, channel 5 of its pwmchip
++ */
++
++/dts-v1/;
++/plugin/;
++
++&pwm0 {
++	status = "okay";
++};
++
++&pwm0_5 {
++	pinctrl-names = "active", "sleep";
++	pinctrl-0 = <&pwm0_5_pin>;
++	pinctrl-1 = <&pwm0_5_pin>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm6.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm6.dtso
+new file mode 100644
+index 000000000..a1f6ccc1e
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm6.dtso
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: PWM0-6 on the 40 pin header, channel 6 of its pwmchip
++ */
++
++/dts-v1/;
++/plugin/;
++
++&pwm0 {
++	status = "okay";
++};
++
++&pwm0_6 {
++	pinctrl-names = "active", "sleep";
++	pinctrl-0 = <&pwm0_6_pin>;
++	pinctrl-1 = <&pwm0_6_pin>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm7.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm7.dtso
+new file mode 100644
+index 000000000..802720e41
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pwm7.dtso
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: PWM0-7 on the 40 pin header, channel 7 of its pwmchip
++ */
++
++/dts-v1/;
++/plugin/;
++
++&pwm0 {
++	status = "okay";
++};
++
++&pwm0_7 {
++	pinctrl-names = "active", "sleep";
++	pinctrl-0 = <&pwm0_7_pin>;
++	pinctrl-1 = <&pwm0_7_pin>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-spi3.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-spi3.dtso
+new file mode 100644
+index 000000000..dee3a1c7e
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-spi3.dtso
+@@ -0,0 +1,27 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: SPI3 on the 40 pin header, both chip selects as spidev
++ */
++
++/dts-v1/;
++/plugin/;
++
++&spi3 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&spi3_pins>, <&spi3_cs1_pin>;
++	#address-cells = <1>;
++	#size-cells = <0>;
++	status = "okay";
++
++	spidev@0 {
++		compatible = "rohm,dh2228fv";
++		reg = <0>;
++		spi-max-frequency = <50000000>;
++	};
++
++	spidev@1 {
++		compatible = "rohm,dh2228fv";
++		reg = <1>;
++		spi-max-frequency = <50000000>;
++	};
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-spwm2.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-spwm2.dtso
+new file mode 100644
+index 000000000..a12f49522
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-spwm2.dtso
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: S-PWM0-2 on pin 7 of the 40 pin header
++ */
++
++/dts-v1/;
++/plugin/;
++
++&s_pwm0 {
++	status = "okay";
++};
++
++&s_pwm0_2 {
++	pinctrl-names = "active", "sleep";
++	pinctrl-0 = <&s_pwm0_2_pin>;
++	pinctrl-1 = <&s_pwm0_2_pin>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-uart7.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-uart7.dtso
+new file mode 100644
+index 000000000..ff874ac52
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-uart7.dtso
+@@ -0,0 +1,13 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: UART7 on the 40 pin header
++ */
++
++/dts-v1/;
++/plugin/;
++
++&uart7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart7_pins>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-uart8.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-uart8.dtso
+new file mode 100644
+index 000000000..c92df3fab
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-uart8.dtso
+@@ -0,0 +1,13 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: UART8 on the 40 pin header
++ */
++
++/dts-v1/;
++/plugin/;
++
++&uart8 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart8_pins>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb-device.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb-device.dtso
+new file mode 100644
+index 000000000..f49495232
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb-device.dtso
+@@ -0,0 +1,14 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro: the blue USB port as a device, for adb and the like.
++ * /sys/class/usb_role/ switches it back to host
++ */
++
++/dts-v1/;
++/plugin/;
++
++&dwc3 {
++	dr_mode = "otg";
++	usb-role-switch;
++	role-switch-default-mode = "peripheral";
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+index 4661735ab..49c6c7968 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+@@ -10,6 +10,8 @@
+ /dts-v1/;
+ 
+ #include "sun60i-a733.dtsi"
++#include "sun60i-a733-pwm.dtsi"
++#include "sun60i-a733-vin.dtsi"
+ #include "sun60i-a733-cpu-opp.dtsi"
+ 
+ #include <dt-bindings/clock/sun60i-a733-serdes-ccu.h>
+@@ -23,9 +25,22 @@ / {
+ 
+ 	aliases {
+ 		ethernet0 = &gmac0;
++		/* The camera driver looks its sensors up by I2C bus number */
++		i2c0 = &i2c0;
++		i2c1 = &i2c1;
++		i2c2 = &i2c2;
++		i2c3 = &i2c3;
++		i2c5 = &i2c5;
++		i2c7 = &i2c7;
++		i2c8 = &i2c8;
++		i2c9 = &i2c9;
+ 		mmc0 = &mmc0;
+ 		serial0 = &uart0;
+ 		serial1 = &uart1;
++		serial7 = &uart7;
++		serial8 = &uart8;
++		spi0 = &spi0;
++		spi3 = &spi3;
+ 	};
+ 
+ 	chosen {
+@@ -416,6 +431,189 @@ &pio {
+ 	vcc-pj-supply = <&reg_bldo2>;
+ 	vcc-pk-supply = <&reg_bldo1>;
+ 
++	/* Pins of the 40 pin header, the camera and the display connectors */
++	csi_mclk0_pin: csi-mclk0-pin {
++		pins = "PE0";
++		allwinner,pinmux = <2>;
++		function = "csi";
++	};
++
++	csi_mclk1_pin: csi-mclk1-pin {
++		pins = "PE5";
++		allwinner,pinmux = <2>;
++		function = "csi";
++	};
++
++	csi_mclk0_sleep_pin: csi-mclk0-sleep-pin {
++		pins = "PE0";
++		function = "gpio_in";
++	};
++
++	csi_mclk1_sleep_pin: csi-mclk1-sleep-pin {
++		pins = "PE5";
++		function = "gpio_in";
++	};
++
++	dsi1_pins: dsi1-pins {
++		pins = "PD10", "PD11", "PD12", "PD13", "PD14", "PD15",
++		       "PD16", "PD17", "PD18", "PD19";
++		allwinner,pinmux = <4>;
++		function = "dsi1";
++		drive-strength = <30>;
++		bias-disable;
++	};
++
++	i2c0_pins: i2c0-pins {
++		pins = "PB2", "PB3";
++		allwinner,pinmux = <8>;
++		function = "i2c0";
++		drive-strength = <10>;
++		bias-pull-up;
++	};
++
++	i2c1_pins: i2c1-pins {
++		pins = "PB4", "PB5";
++		allwinner,pinmux = <8>;
++		function = "i2c1";
++		drive-strength = <10>;
++		bias-pull-up;
++	};
++
++	i2c2_pins: i2c2-pins {
++		pins = "PE1", "PE2";
++		allwinner,pinmux = <2>;
++		function = "i2c2";
++		drive-strength = <10>;
++		bias-pull-up;
++	};
++
++	i2c3_pins: i2c3-pins {
++		pins = "PE3", "PE4";
++		allwinner,pinmux = <2>;
++		function = "i2c3";
++		drive-strength = <10>;
++		bias-pull-up;
++	};
++
++	i2c5_pins: i2c5-pins {
++		pins = "PJ26", "PJ27";
++		allwinner,pinmux = <7>;
++		function = "i2c5";
++		drive-strength = <10>;
++		bias-pull-up;
++	};
++
++	i2c8_pins: i2c8-pins {
++		pins = "PB9", "PB10";
++		allwinner,pinmux = <8>;
++		function = "i2c8";
++		drive-strength = <10>;
++		bias-pull-up;
++	};
++
++	i2c9_pins: i2c9-pins {
++		pins = "PE14", "PE15";
++		allwinner,pinmux = <8>;
++		function = "i2c9";
++		drive-strength = <10>;
++		bias-pull-up;
++	};
++
++	mipi1_pins: mipi1-pins {
++		pins = "PK10", "PK11", "PK12", "PK13", "PK14", "PK15",
++		       "PK16", "PK17", "PK18", "PK19";
++		allwinner,pinmux = <2>;
++		function = "mcsi";
++		drive-strength = <10>;
++	};
++
++	mipi1_sleep_pins: mipi1-sleep-pins {
++		pins = "PK10", "PK11", "PK12", "PK13", "PK14", "PK15",
++		       "PK16", "PK17", "PK18", "PK19";
++		function = "gpio_in";
++	};
++
++	mipi2_pins: mipi2-pins {
++		pins = "PK20", "PK21", "PK22", "PK23", "PK24", "PK25";
++		allwinner,pinmux = <2>;
++		function = "mcsi";
++		drive-strength = <10>;
++	};
++
++	mipi2_sleep_pins: mipi2-sleep-pins {
++		pins = "PK20", "PK21", "PK22", "PK23", "PK24", "PK25";
++		function = "gpio_in";
++	};
++
++	pwm0_0_pin: pwm0-0-pin {
++		pins = "PD0";
++		allwinner,pinmux = <7>;
++		function = "pwm0";
++	};
++
++	pwm0_1_pin: pwm0-1-pin {
++		pins = "PD1";
++		allwinner,pinmux = <7>;
++		function = "pwm0";
++	};
++
++	pwm0_2_pin: pwm0-2-pin {
++		pins = "PD2";
++		allwinner,pinmux = <7>;
++		function = "pwm0";
++	};
++
++	pwm0_3_pin: pwm0-3-pin {
++		pins = "PD3";
++		allwinner,pinmux = <7>;
++		function = "pwm0";
++	};
++
++	pwm0_4_pin: pwm0-4-pin {
++		pins = "PD4";
++		allwinner,pinmux = <7>;
++		function = "pwm0";
++	};
++
++	pwm0_5_pin: pwm0-5-pin {
++		pins = "PD5";
++		allwinner,pinmux = <7>;
++		function = "pwm0";
++	};
++
++	pwm0_6_pin: pwm0-6-pin {
++		pins = "PD6";
++		allwinner,pinmux = <7>;
++		function = "pwm0";
++	};
++
++	pwm0_7_pin: pwm0-7-pin {
++		pins = "PD7";
++		allwinner,pinmux = <7>;
++		function = "pwm0";
++	};
++
++	pwm1_9_pin: pwm1-9-pin {
++		pins = "PK5";
++		allwinner,pinmux = <5>;
++		function = "pwm1";
++	};
++
++	spi3_pins: spi3-pins {
++		pins = "PE1", "PE2", "PE3", "PE4";
++		allwinner,pinmux = <5>;
++		function = "spi3";
++		drive-strength = <10>;
++	};
++
++	spi3_cs1_pin: spi3-cs1-pin {
++		pins = "PE12";
++		allwinner,pinmux = <3>;
++		function = "spi3";
++		drive-strength = <10>;
++		bias-pull-up;
++	};
++
+ 	i2c7_pins: i2c7-pins {
+ 		pins = "PJ22", "PJ23";
+ 		allwinner,pinmux = <6>;
+@@ -585,6 +783,28 @@ reg_cldo5: cldo5 {
+ &r_pio {
+ 	/* vcc-pl-supply (aldo1) would create a circular dependency */
+ 	vcc-pm-supply = <&reg_cldo1>;
++
++	s_pwm0_2_pin: s-pwm0-2-pin {
++		pins = "PL4";
++		allwinner,pinmux = <6>;
++		function = "s_pwm0";
++	};
++
++	uart7_pins: uart7-pins {
++		pins = "PL6", "PL7";
++		allwinner,pinmux = <3>;
++		function = "s_uart0";
++		drive-strength = <10>;
++		bias-pull-up;
++	};
++
++	uart8_pins: uart8-pins {
++		pins = "PL8", "PL9";
++		allwinner,pinmux = <3>;
++		function = "s_uart1";
++		drive-strength = <10>;
++		bias-pull-up;
++	};
+ };
+ 
+ &rtc {
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-pwm.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-pwm.dtsi
+new file mode 100644
+index 000000000..ccb559b56
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-pwm.dtsi
+@@ -0,0 +1,265 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * PWM controllers of the Allwinner A733, as the BSP driver wants them: one node
++ * per controller and one per channel.
++ */
++
++/ {
++	aliases {
++		pwm0 = &pwm0;
++		pwm1 = &pwm1;
++		pwm2 = &s_pwm0;
++	};
++};
++
++&{/soc} {
++	pwm0: pwm@2527000 {
++		compatible = "allwinner,sunxi-pwm-v203";
++		reg = <0x02527000 0x400>;
++		interrupts = <GIC_SPI 35 IRQ_TYPE_LEVEL_HIGH>;
++		clocks = <&ccu CLK_BUS_PWM0>;
++		resets = <&ccu RST_BUS_PWM0>;
++		#pwm-cells = <3>;
++		pwm-number = <10>;
++		sunxi-pwms = <&pwm0_0>, <&pwm0_1>, <&pwm0_2>, <&pwm0_3>, <&pwm0_4>,
++			     <&pwm0_5>, <&pwm0_6>, <&pwm0_7>, <&pwm0_8>, <&pwm0_9>;
++		status = "disabled";
++	};
++
++	pwm0_0: pwm-channel@2527010 {
++		compatible = "allwinner,sunxi-pwm0";
++		reg = <0x02527010 0x4>;
++		reg_base = <0x02527000>;
++		status = "disabled";
++	};
++
++	pwm0_1: pwm-channel@2527011 {
++		compatible = "allwinner,sunxi-pwm1";
++		reg = <0x02527011 0x4>;
++		reg_base = <0x02527000>;
++		status = "disabled";
++	};
++
++	pwm0_2: pwm-channel@2527012 {
++		compatible = "allwinner,sunxi-pwm2";
++		reg = <0x02527012 0x4>;
++		reg_base = <0x02527000>;
++		status = "disabled";
++	};
++
++	pwm0_3: pwm-channel@2527013 {
++		compatible = "allwinner,sunxi-pwm3";
++		reg = <0x02527013 0x4>;
++		reg_base = <0x02527000>;
++		status = "disabled";
++	};
++
++	pwm0_4: pwm-channel@2527014 {
++		compatible = "allwinner,sunxi-pwm4";
++		reg = <0x02527014 0x4>;
++		reg_base = <0x02527000>;
++		status = "disabled";
++	};
++
++	pwm0_5: pwm-channel@2527015 {
++		compatible = "allwinner,sunxi-pwm5";
++		reg = <0x02527015 0x4>;
++		reg_base = <0x02527000>;
++		status = "disabled";
++	};
++
++	pwm0_6: pwm-channel@2527016 {
++		compatible = "allwinner,sunxi-pwm6";
++		reg = <0x02527016 0x4>;
++		reg_base = <0x02527000>;
++		status = "disabled";
++	};
++
++	pwm0_7: pwm-channel@2527017 {
++		compatible = "allwinner,sunxi-pwm7";
++		reg = <0x02527017 0x4>;
++		reg_base = <0x02527000>;
++		status = "disabled";
++	};
++
++	pwm0_8: pwm-channel@2527018 {
++		compatible = "allwinner,sunxi-pwm8";
++		reg = <0x02527018 0x4>;
++		reg_base = <0x02527000>;
++		status = "disabled";
++	};
++
++	pwm0_9: pwm-channel@2527019 {
++		compatible = "allwinner,sunxi-pwm9";
++		reg = <0x02527019 0x4>;
++		reg_base = <0x02527000>;
++		status = "disabled";
++	};
++
++	pwm1: pwm@2528000 {
++		compatible = "allwinner,sunxi-pwm-v203";
++		reg = <0x02528000 0x400>;
++		interrupts = <GIC_SPI 36 IRQ_TYPE_LEVEL_HIGH>;
++		clocks = <&ccu CLK_BUS_PWM1>;
++		resets = <&ccu RST_BUS_PWM1>;
++		#pwm-cells = <3>;
++		pwm-number = <10>;
++		sunxi-pwms = <&pwm1_0>, <&pwm1_1>, <&pwm1_2>, <&pwm1_3>, <&pwm1_4>,
++			     <&pwm1_5>, <&pwm1_6>, <&pwm1_7>, <&pwm1_8>, <&pwm1_9>;
++		status = "disabled";
++	};
++
++	pwm1_0: pwm-channel@2528010 {
++		compatible = "allwinner,sunxi-pwm10";
++		reg = <0x02528010 0x4>;
++		reg_base = <0x02528000>;
++		status = "disabled";
++	};
++
++	pwm1_1: pwm-channel@2528011 {
++		compatible = "allwinner,sunxi-pwm11";
++		reg = <0x02528011 0x4>;
++		reg_base = <0x02528000>;
++		status = "disabled";
++	};
++
++	pwm1_2: pwm-channel@2528012 {
++		compatible = "allwinner,sunxi-pwm12";
++		reg = <0x02528012 0x4>;
++		reg_base = <0x02528000>;
++		status = "disabled";
++	};
++
++	pwm1_3: pwm-channel@2528013 {
++		compatible = "allwinner,sunxi-pwm13";
++		reg = <0x02528013 0x4>;
++		reg_base = <0x02528000>;
++		status = "disabled";
++	};
++
++	pwm1_4: pwm-channel@2528014 {
++		compatible = "allwinner,sunxi-pwm14";
++		reg = <0x02528014 0x4>;
++		reg_base = <0x02528000>;
++		status = "disabled";
++	};
++
++	pwm1_5: pwm-channel@2528015 {
++		compatible = "allwinner,sunxi-pwm15";
++		reg = <0x02528015 0x4>;
++		reg_base = <0x02528000>;
++		status = "disabled";
++	};
++
++	pwm1_6: pwm-channel@2528016 {
++		compatible = "allwinner,sunxi-pwm16";
++		reg = <0x02528016 0x4>;
++		reg_base = <0x02528000>;
++		status = "disabled";
++	};
++
++	pwm1_7: pwm-channel@2528017 {
++		compatible = "allwinner,sunxi-pwm17";
++		reg = <0x02528017 0x4>;
++		reg_base = <0x02528000>;
++		status = "disabled";
++	};
++
++	pwm1_8: pwm-channel@2528018 {
++		compatible = "allwinner,sunxi-pwm18";
++		reg = <0x02528018 0x4>;
++		reg_base = <0x02528000>;
++		status = "disabled";
++	};
++
++	pwm1_9: pwm-channel@2528019 {
++		compatible = "allwinner,sunxi-pwm19";
++		reg = <0x02528019 0x4>;
++		reg_base = <0x02528000>;
++		status = "disabled";
++	};
++
++	s_pwm0: pwm@7023000 {
++		compatible = "allwinner,sunxi-pwm-v204";
++		reg = <0x07023000 0x400>;
++		interrupts = <GIC_SPI 207 IRQ_TYPE_LEVEL_HIGH>;
++		clocks = <&r_ccu CLK_R_PWM>, <&r_ccu CLK_BUS_R_PWM>;
++		clock-names = "clk_pwm", "clk_bus_pwm";
++		resets = <&r_ccu RST_BUS_R_PWM>;
++		#pwm-cells = <3>;
++		pwm-number = <10>;
++		sunxi-pwms = <&s_pwm0_0>, <&s_pwm0_1>, <&s_pwm0_2>, <&s_pwm0_3>, <&s_pwm0_4>,
++			     <&s_pwm0_5>, <&s_pwm0_6>, <&s_pwm0_7>, <&s_pwm0_8>, <&s_pwm0_9>;
++		status = "disabled";
++	};
++
++	s_pwm0_0: pwm-channel@7023010 {
++		compatible = "allwinner,sunxi-pwm20";
++		reg = <0x07023010 0x4>;
++		reg_base = <0x07023000>;
++		status = "disabled";
++	};
++
++	s_pwm0_1: pwm-channel@7023011 {
++		compatible = "allwinner,sunxi-pwm21";
++		reg = <0x07023011 0x4>;
++		reg_base = <0x07023000>;
++		status = "disabled";
++	};
++
++	s_pwm0_2: pwm-channel@7023012 {
++		compatible = "allwinner,sunxi-pwm22";
++		reg = <0x07023012 0x4>;
++		reg_base = <0x07023000>;
++		status = "disabled";
++	};
++
++	s_pwm0_3: pwm-channel@7023013 {
++		compatible = "allwinner,sunxi-pwm23";
++		reg = <0x07023013 0x4>;
++		reg_base = <0x07023000>;
++		status = "disabled";
++	};
++
++	s_pwm0_4: pwm-channel@7023014 {
++		compatible = "allwinner,sunxi-pwm24";
++		reg = <0x07023014 0x4>;
++		reg_base = <0x07023000>;
++		status = "disabled";
++	};
++
++	s_pwm0_5: pwm-channel@7023015 {
++		compatible = "allwinner,sunxi-pwm25";
++		reg = <0x07023015 0x4>;
++		reg_base = <0x07023000>;
++		status = "disabled";
++	};
++
++	s_pwm0_6: pwm-channel@7023016 {
++		compatible = "allwinner,sunxi-pwm26";
++		reg = <0x07023016 0x4>;
++		reg_base = <0x07023000>;
++		status = "disabled";
++	};
++
++	s_pwm0_7: pwm-channel@7023017 {
++		compatible = "allwinner,sunxi-pwm27";
++		reg = <0x07023017 0x4>;
++		reg_base = <0x07023000>;
++		status = "disabled";
++	};
++
++	s_pwm0_8: pwm-channel@7023018 {
++		compatible = "allwinner,sunxi-pwm28";
++		reg = <0x07023018 0x4>;
++		reg_base = <0x07023000>;
++		status = "disabled";
++	};
++
++	s_pwm0_9: pwm-channel@7023019 {
++		compatible = "allwinner,sunxi-pwm29";
++		reg = <0x07023019 0x4>;
++		reg_base = <0x07023000>;
++		status = "disabled";
++	};
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-vin.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-vin.dtsi
+new file mode 100644
+index 000000000..3fb2b384b
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-vin.dtsi
+@@ -0,0 +1,158 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Camera input of the Allwinner A733 for the BSP VIN driver, reduced to what
++ * the two camera connectors of the Orange Pi 4 Pro use. Pipelines:
++ *
++ *   sensor0 (CAM1) - mipi2 - csi2 - isp0 - scaler0 - vinc0 = /dev/video0
++ *   sensor1 (CAM2) - mipi1 - csi1 - isp0 - scaler8 - vinc8 = /dev/video8
++ */
++
++&{/soc} {
++	vind0: vind@5800800 {
++		compatible = "allwinner,sunxi-vin-media", "simple-bus";
++		reg = <0x05800800 0x200>, <0x05800000 0x800>,
++		      <0x05810000 0x100>;
++		interrupts = <GIC_SPI 135 IRQ_TYPE_LEVEL_HIGH>;
++		/* 324 MHz for CSI and ISP, from a PLL no display uses */
++		assigned-clocks = <&ccu CLK_PLL_VIDEO1_12X>;
++		assigned-clock-rates = <1296000000>;
++		clocks = <&ccu CLK_CSI>, <&ccu CLK_PLL_VIDEO1_4X>,
++			 <&ccu CLK_CSI_MASTER0>, <&ccu CLK_SYS_24M>,
++			 <&ccu CLK_PLL_VIDEO1_3X>,
++			 <&ccu CLK_CSI_MASTER1>, <&ccu CLK_SYS_24M>,
++			 <&ccu CLK_PLL_VIDEO1_3X>,
++			 <&ccu CLK_CSI_MASTER2>, <&ccu CLK_SYS_24M>,
++			 <&ccu CLK_PLL_VIDEO1_3X>,
++			 <&ccu CLK_ISP>, <&ccu CLK_PLL_VIDEO1_4X>,
++			 <&ccu CLK_BUS_CSI>, <&ccu CLK_MBUS_CSI>,
++			 <&ccu CLK_MBUS_ISP>;
++		clock-names = "csi_top", "csi_top_src",
++			      "csi_mclk0", "csi_mclk0_24m",
++			      "csi_mclk0_pll",
++			      "csi_mclk1", "csi_mclk1_24m",
++			      "csi_mclk1_pll",
++			      "csi_mclk2", "csi_mclk2_24m",
++			      "csi_mclk2_pll",
++			      "csi_isp", "csi_isp_src",
++			      "csi_bus", "csi_mbus",
++			      "csi_isp_mbus";
++		resets = <&ccu RST_BUS_CSI>;
++		reset-names = "csi_ret";
++		power-domains = <&pck600 PD_VI>;
++		device_id = <0>;
++		csi_top = <324000000>;
++		csi_isp = <324000000>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++		ranges;
++		status = "disabled";
++
++		mipi1: mipi@5810200 {
++			compatible = "allwinner,sunxi-mipi";
++			reg = <0x05810200 0x100>, <0x05811400 0x400>;
++			device_id = <1>;
++			status = "disabled";
++		};
++
++		mipi2: mipi@5810300 {
++			compatible = "allwinner,sunxi-mipi";
++			reg = <0x05810300 0x100>, <0x05811800 0x400>;
++			device_id = <2>;
++			status = "disabled";
++		};
++
++		csi1: csi@5821000 {
++			compatible = "allwinner,sunxi-csi";
++			reg = <0x05821000 0x1000>;
++			interrupts = <GIC_SPI 126 IRQ_TYPE_LEVEL_HIGH>;
++			device_id = <1>;
++			status = "disabled";
++		};
++
++		csi2: csi@5822000 {
++			compatible = "allwinner,sunxi-csi";
++			reg = <0x05822000 0x1000>;
++			interrupts = <GIC_SPI 127 IRQ_TYPE_LEVEL_HIGH>;
++			device_id = <2>;
++			status = "disabled";
++		};
++
++		vinc00: vinc@5830000 {
++			compatible = "allwinner,sunxi-vin-core";
++			device_type = "vinc0";
++			reg = <0x05830000 0x1000>;
++			interrupts = <GIC_SPI 117 IRQ_TYPE_LEVEL_HIGH>;
++			device_id = <0>;
++			vinc0_csi_sel = <2>;
++			vinc0_mipi_sel = <2>;
++			vinc0_isp_sel = <0>;
++			vinc0_isp_tx_ch = <0>;
++			vinc0_tdm_rx_sel = <0>;
++			vinc0_rear_sensor_sel = <0>;
++			vinc0_front_sensor_sel = <0>;
++			vinc0_sensor_list = <0>;
++			work_mode = <0>;
++			iommus = <&mmu_aw 1 0>;
++			status = "disabled";
++		};
++
++		vinc20: vinc@5832000 {
++			compatible = "allwinner,sunxi-vin-core";
++			device_type = "vinc8";
++			reg = <0x05832000 0x1000>;
++			interrupts = <GIC_SPI 119 IRQ_TYPE_LEVEL_HIGH>;
++			device_id = <8>;
++			vinc8_csi_sel = <1>;
++			vinc8_mipi_sel = <1>;
++			vinc8_isp_sel = <0>;
++			vinc8_isp_tx_ch = <0>;
++			vinc8_tdm_rx_sel = <0>;
++			vinc8_rear_sensor_sel = <1>;
++			vinc8_front_sensor_sel = <1>;
++			vinc8_sensor_list = <0>;
++			work_mode = <0>;
++			iommus = <&mmu_aw 1 0>;
++			status = "disabled";
++		};
++
++		isp00: isp@5900000 {
++			compatible = "allwinner,sunxi-isp";
++			reg = <0x05900000 0x1300>;
++			interrupts = <GIC_SPI 129 IRQ_TYPE_LEVEL_HIGH>;
++			device_id = <0>;
++			work_mode = <0>;
++			iommus = <&mmu_aw 2 0>;
++			status = "disabled";
++		};
++
++		tdm0: tdm@5908000 {
++			compatible = "allwinner,sunxi-tdm";
++			reg = <0x05908000 0x400>;
++			interrupts = <GIC_SPI 134 IRQ_TYPE_LEVEL_HIGH>;
++			device_id = <0>;
++			work_mode = <0>;
++			iommus = <&mmu_aw 2 0>;
++			status = "disabled";
++		};
++
++		scaler00: scaler@5910000 {
++			compatible = "allwinner,sunxi-scaler";
++			reg = <0x05910000 0x400>;
++			interrupts = <GIC_SPI 121 IRQ_TYPE_LEVEL_HIGH>;
++			device_id = <0>;
++			work_mode = <0>;
++			iommus = <&mmu_aw 1 0>;
++			status = "disabled";
++		};
++
++		scaler20: scaler@5910800 {
++			compatible = "allwinner,sunxi-scaler";
++			reg = <0x05910800 0x400>;
++			interrupts = <GIC_SPI 123 IRQ_TYPE_LEVEL_HIGH>;
++			device_id = <8>;
++			work_mode = <0>;
++			iommus = <&mmu_aw 1 0>;
++			status = "disabled";
++		};
++	};
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+index 911f4df66..b5bd10680 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+@@ -130,7 +130,7 @@ CLUSTER_SLEEP_0: cluster-sleep-0 {
+ 
+ 	de: display-engine {
+ 		compatible = "allwinner,sun60i-a733-display-engine";
+-		allwinner,pipelines = <&mixer0>;
++		allwinner,pipelines = <&mixer0>, <&mixer1>;
+ 		status = "disabled";
+ 	};
+ 
+@@ -274,6 +274,35 @@ mixer0_out_writeback: endpoint@1 {
+ 					};
+ 				};
+ 			};
++
++			/* Feeds TCON LCD1, for the MIPI DSI display */
++			mixer1: mixer@2a0000 {
++				compatible = "allwinner,sun60i-a733-de33-mixer-1";
++				reg = <0x2a0000 0x20000>,
++				      <0x8140 0x40>;
++				reg-names = "display", "top";
++				clocks = <&display_clocks CLK_BUS_MIXER0>,
++					 <&display_clocks CLK_MIXER1>;
++				clock-names = "bus", "mod";
++				resets = <&display_clocks RST_MIXER1>;
++				allwinner,planes = <&planes>;
++				power-domains = <&pck600 PD_DE_SYS>;
++				status = "disabled";
++
++				ports {
++					#address-cells = <1>;
++					#size-cells = <0>;
++
++					mixer1_out: port@1 {
++						reg = <1>;
++
++						mixer1_out_tcon_top_lcd: endpoint {
++							remote-endpoint =
++								<&tcon_top_lcd_in_mixer1>;
++						};
++					};
++				};
++			};
+ 		};
+ 
+ 		ve0: ve@1c0e000 {
+@@ -1325,6 +1354,28 @@ pck600: power-controller@7060000 {
+ 			#power-domain-cells = <1>;
+ 		};
+ 
++		uart7: serial@7080000 {
++			compatible = "snps,dw-apb-uart";
++			reg = <0x07080000 0x400>;
++			interrupts = <GIC_SPI 9 IRQ_TYPE_LEVEL_HIGH>;
++			reg-shift = <2>;
++			reg-io-width = <4>;
++			clocks = <&r_ccu CLK_BUS_R_UART0>;
++			resets = <&r_ccu RST_BUS_R_UART0>;
++			status = "disabled";
++		};
++
++		uart8: serial@7081000 {
++			compatible = "snps,dw-apb-uart";
++			reg = <0x07081000 0x400>;
++			interrupts = <GIC_SPI 202 IRQ_TYPE_LEVEL_HIGH>;
++			reg-shift = <2>;
++			reg-io-width = <4>;
++			clocks = <&r_ccu CLK_BUS_R_UART1>;
++			resets = <&r_ccu RST_BUS_R_UART1>;
++			status = "disabled";
++		};
++
+ 		r_i2c0: i2c@7083000 {
+ 			compatible = "allwinner,sun60i-a733-i2c",
+ 				     "allwinner,sun8i-v536-i2c",
+@@ -1372,6 +1423,116 @@ r_i2c2: i2c@7085000 {
+ 			#size-cells = <0>;
+ 		};
+ 
++		tcon_top_lcd: tcon-top@5500000 {
++			compatible = "allwinner,sun60i-a733-tcon-top-lcd";
++			reg = <0x05500000 0x1000>;
++			clocks = <&ccu CLK_BUS_DPSS_TOP0>;
++			clock-names = "bus";
++			resets = <&ccu RST_BUS_DPSS_TOP0>,
++				 <&ccu RST_BUS_VIDEO_OUT0>;
++			power-domains = <&pck600 PD_VO>;
++			status = "disabled";
++
++			ports {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				port@2 {
++					#address-cells = <1>;
++					#size-cells = <0>;
++					reg = <2>;
++
++					/* The unit is the display number of the mixer */
++					tcon_top_lcd_in_mixer1: endpoint@1 {
++						reg = <1>;
++						remote-endpoint = <&mixer1_out_tcon_top_lcd>;
++					};
++				};
++
++				port@3 {
++					#address-cells = <1>;
++					#size-cells = <0>;
++					reg = <3>;
++
++					tcon_top_lcd_out_tcon_lcd1: endpoint@1 {
++						reg = <1>;
++						remote-endpoint = <&tcon_lcd1_in_tcon_top_lcd>;
++					};
++				};
++			};
++		};
++
++		tcon_lcd1: lcd-controller@5502000 {
++			compatible = "allwinner,sun60i-a733-tcon-lcd";
++			reg = <0x05502000 0x1000>;
++			interrupts = <GIC_SPI 55 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_BUS_TCON_LCD1>, <&dphy1>;
++			clock-names = "ahb", "tcon-ch0";
++			clock-output-names = "tcon-lcd1-pixel-clock";
++			#clock-cells = <0>;
++			resets = <&ccu RST_BUS_TCON_LCD1>;
++			reset-names = "lcd";
++			power-domains = <&pck600 PD_VO>;
++			status = "disabled";
++
++			ports {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				port@0 {
++					reg = <0>;
++
++					tcon_lcd1_in_tcon_top_lcd: endpoint {
++						remote-endpoint = <&tcon_top_lcd_out_tcon_lcd1>;
++					};
++				};
++
++				port@1 {
++					#address-cells = <1>;
++					#size-cells = <0>;
++					reg = <1>;
++
++					tcon_lcd1_out_dsi1: endpoint@1 {
++						reg = <1>;
++						remote-endpoint = <&dsi1_in_tcon_lcd1>;
++					};
++				};
++			};
++		};
++
++		dsi1: dsi@5508000 {
++			compatible = "allwinner,sun60i-a733-mipi-dsi";
++			reg = <0x05508000 0x1000>;
++			interrupts = <GIC_SPI 60 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_BUS_DSI1>, <&ccu CLK_DSI1>;
++			clock-names = "bus", "mod";
++			resets = <&ccu RST_BUS_DSI1>;
++			phys = <&dphy1>;
++			phy-names = "dphy";
++			power-domains = <&pck600 PD_VO>;
++			status = "disabled";
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port {
++				dsi1_in_tcon_lcd1: endpoint {
++					remote-endpoint = <&tcon_lcd1_out_dsi1>;
++				};
++			};
++		};
++
++		dphy1: phy@5509000 {
++			compatible = "allwinner,sun60i-a733-mipi-dphy";
++			reg = <0x05509000 0x200>;
++			clocks = <&ccu CLK_BUS_DSI1>, <&ccu CLK_DSI1>, <&osc26M>;
++			clock-names = "bus", "mod", "hosc";
++			resets = <&ccu RST_BUS_DSI1>;
++			power-domains = <&pck600 PD_VO>;
++			#clock-cells = <0>;
++			#phy-cells = <0>;
++			status = "disabled";
++		};
++
+ 		tcon_top: tcon-top@5510000 {
+ 			compatible = "allwinner,sun60i-a733-tcon-top";
+ 			reg = <0x05510000 0x1000>;
+-- 
+2.43.0
+

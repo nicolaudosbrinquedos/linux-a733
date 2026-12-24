@@ -1,0 +1,418 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 13:12:58 +0000
+Subject: [PATCH] arm64: dts: allwinner: a733: add VE, IOMMU, I2S3/4, idle
+ states and PMU
+
+SoC nodes the Orange Pi 4 Pro needs and the A733 series lacks: the Cedar
+video engines with their OPP table, the display/video IOMMU, the I2S
+controllers of HDMI and analog audio, CPU idle states and the PMUs.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 294 ++++++++++++++++++
+ 1 file changed, 294 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+index 209851975..911f4df66 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+@@ -28,6 +28,7 @@ cpu0: cpu@0 {
+ 			device_type = "cpu";
+ 			reg = <0x000>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&CPU_SLEEP_0 &CLUSTER_SLEEP_0>;
+ 			clocks = <&cpu_ccu CLK_CPU_L>;
+ 			capacity-dmips-mhz = <530>;
+ 			#cooling-cells = <2>;
+@@ -38,6 +39,7 @@ cpu1: cpu@100 {
+ 			device_type = "cpu";
+ 			reg = <0x100>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&CPU_SLEEP_0 &CLUSTER_SLEEP_0>;
+ 			clocks = <&cpu_ccu CLK_CPU_L>;
+ 			capacity-dmips-mhz = <530>;
+ 		};
+@@ -47,6 +49,7 @@ cpu2: cpu@200 {
+ 			device_type = "cpu";
+ 			reg = <0x200>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&CPU_SLEEP_0 &CLUSTER_SLEEP_0>;
+ 			clocks = <&cpu_ccu CLK_CPU_L>;
+ 			capacity-dmips-mhz = <530>;
+ 		};
+@@ -56,6 +59,7 @@ cpu3: cpu@300 {
+ 			device_type = "cpu";
+ 			reg = <0x300>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&CPU_SLEEP_0 &CLUSTER_SLEEP_0>;
+ 			clocks = <&cpu_ccu CLK_CPU_L>;
+ 			capacity-dmips-mhz = <530>;
+ 		};
+@@ -65,6 +69,7 @@ cpu4: cpu@400 {
+ 			device_type = "cpu";
+ 			reg = <0x400>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&CPU_SLEEP_0 &CLUSTER_SLEEP_0>;
+ 			clocks = <&cpu_ccu CLK_CPU_L>;
+ 			capacity-dmips-mhz = <530>;
+ 		};
+@@ -74,6 +79,7 @@ cpu5: cpu@500 {
+ 			device_type = "cpu";
+ 			reg = <0x500>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&CPU_SLEEP_0 &CLUSTER_SLEEP_0>;
+ 			clocks = <&cpu_ccu CLK_CPU_L>;
+ 			capacity-dmips-mhz = <530>;
+ 		};
+@@ -83,6 +89,7 @@ cpu6: cpu@600 {
+ 			device_type = "cpu";
+ 			reg = <0x600>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&CPU_SLEEP_0 &CLUSTER_SLEEP_0>;
+ 			clocks = <&cpu_ccu CLK_CPU_B>;
+ 			capacity-dmips-mhz = <1024>;
+ 			#cooling-cells = <2>;
+@@ -93,9 +100,32 @@ cpu7: cpu@700 {
+ 			device_type = "cpu";
+ 			reg = <0x700>;
+ 			enable-method = "psci";
++			cpu-idle-states = <&CPU_SLEEP_0 &CLUSTER_SLEEP_0>;
+ 			clocks = <&cpu_ccu CLK_CPU_B>;
+ 			capacity-dmips-mhz = <1024>;
+ 		};
++
++		idle-states {
++			entry-method = "psci";
++
++			CPU_SLEEP_0: cpu-sleep-0 {
++				compatible = "arm,idle-state";
++				arm,psci-suspend-param = <0x0010000>;
++				entry-latency-us = <46>;
++				exit-latency-us = <59>;
++				min-residency-us = <3570>;
++				local-timer-stop;
++			};
++
++			CLUSTER_SLEEP_0: cluster-sleep-0 {
++				compatible = "arm,idle-state";
++				arm,psci-suspend-param = <0x1010000>;
++				entry-latency-us = <47>;
++				exit-latency-us = <74>;
++				min-residency-us = <5000>;
++				local-timer-stop;
++			};
++		};
+ 	};
+ 
+ 	de: display-engine {
+@@ -116,6 +146,16 @@ psci {
+ 		method = "smc";
+ 	};
+ 
++	pmu-a55 {
++		compatible = "arm,cortex-a55-pmu";
++		interrupts = <GIC_PPI 7 IRQ_TYPE_LEVEL_HIGH>;
++	};
++
++	pmu-a76 {
++		compatible = "arm,cortex-a76-pmu";
++		interrupts = <GIC_PPI 7 IRQ_TYPE_LEVEL_HIGH>;
++	};
++
+ 	timer {
+ 		compatible = "arm,armv8-timer";
+ 		arm,no-tick-in-suspend;
+@@ -236,6 +276,70 @@ mixer0_out_writeback: endpoint@1 {
+ 			};
+ 		};
+ 
++		ve0: ve@1c0e000 {
++			compatible = "allwinner,sunxi-cedar-ve";
++			reg = <0x01c0e000 0x3000>,
++			      <0x03000000 0x10>;
++			interrupts = <GIC_SPI 49 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_PLL_VE0>,
++				 <&ccu CLK_AHB_VE_DEC>,
++				 <&ccu CLK_MBUS_VE_DEC0_GATE>,
++				 <&ccu CLK_MBUS_VE_DEC0>,
++				 <&ccu CLK_BUS_VE_DEC0>,
++				 <&ccu CLK_VE_DEC0>;
++			clock-names = "pll_ve", "ahb_gate", "mbus_gate",
++				      "mbus_ve", "bus_ve", "ve";
++			resets = <&ccu RST_BUS_VE_DEC0>;
++			reset-names = "reset_ve";
++			iommus = <&mmu_aw 6 1>;
++			power-domains = <&pck600 PD_VE_DEC>;
++			operating-points-v2 = <&ve_opp_table>;
++			status = "disabled";
++		};
++
++		ve1: ve1@1c0e000 {
++			compatible = "allwinner,sunxi-cedar-ve1";
++			reg = <0x01c0e000 0x3000>,
++			      <0x03000000 0x10>;
++			interrupts = <GIC_SPI 49 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_PLL_VE0>,
++				 <&ccu CLK_AHB_VE_DEC>,
++				 <&ccu CLK_MBUS_VE_DEC0_GATE>,
++				 <&ccu CLK_MBUS_VE_DEC0>,
++				 <&ccu CLK_BUS_VE_DEC0>,
++				 <&ccu CLK_VE_DEC0>;
++			clock-names = "pll_ve", "ahb_gate", "mbus_gate",
++				      "mbus_ve", "bus_ve", "ve";
++			resets = <&ccu RST_BUS_VE_DEC0>;
++			reset-names = "reset_ve";
++			iommus = <&mmu_aw 7 1>;
++			power-domains = <&pck600 PD_VE_DEC>;
++			operating-points-v2 = <&ve_opp_table>;
++			status = "disabled";
++		};
++
++		ve2: ve2@1c10000 {
++			compatible = "allwinner,sunxi-cedar-ve2";
++			reg = <0x01c10000 0x1000>,
++			      <0x03000000 0x10>;
++			interrupts = <GIC_SPI 48 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_PLL_VE1>,
++				 <&ccu CLK_AHB_VE_ENC>,
++				 <&ccu CLK_MBUS_VE_ENC0_GATE>,
++				 <&ccu CLK_MBUS_VE_ENC0>,
++				 <&ccu CLK_BUS_VE_ENC0>,
++				 <&ccu CLK_VE_ENC0>;
++			clock-names = "pll_ve", "ahb_gate", "mbus_gate",
++				      "mbus_ve", "bus_ve", "ve";
++			resets = <&ccu RST_BUS_VE_ENC0>;
++			reset-names = "reset_ve";
++			iommus = <&mmu_aw 3 1>;
++			power-domains = <&pck600 PD_VE_ENC>;
++			operating-points-v2 = <&ve_opp_table>;
++			ve_top_reg_offset = <0x800>;
++			status = "disabled";
++		};
++
+ 		pio: pinctrl@2000000 {
+ 			compatible = "allwinner,sun60i-a733-pinctrl";
+ 			reg = <0x02000000 0x600>;
+@@ -594,6 +698,33 @@ ths: thermal-sensor@2522000 {
+ 			#thermal-sensor-cells = <1>;
+ 		};
+ 
++		/* Wired to the HDMI transmitter inside the SoC */
++		i2s3: i2s@2535000 {
++			compatible = "allwinner,sun60i-a733-i2s",
++				     "allwinner,sun50i-r329-i2s";
++			reg = <0x02535000 0x1000>;
++			clocks = <&ccu CLK_BUS_I2SPCM3>, <&ccu CLK_I2SPCM3>;
++			clock-names = "apb", "mod";
++			resets = <&ccu RST_BUS_I2SPCM3>;
++			dmas = <&dma 6>, <&dma 6>;
++			dma-names = "rx", "tx";
++			#sound-dai-cells = <0>;
++			status = "disabled";
++		};
++
++		i2s4: i2s@2536000 {
++			compatible = "allwinner,sun60i-a733-i2s",
++				     "allwinner,sun50i-r329-i2s";
++			reg = <0x02536000 0x1000>;
++			clocks = <&ccu CLK_BUS_I2SPCM4>, <&ccu CLK_I2SPCM4>;
++			clock-names = "apb", "mod";
++			resets = <&ccu RST_BUS_I2SPCM4>;
++			dmas = <&dma 7>, <&dma 7>;
++			dma-names = "rx", "tx";
++			#sound-dai-cells = <0>;
++			status = "disabled";
++		};
++
+ 		spi0: spi@2540000 {
+ 			compatible = "allwinner,sun60i-a733-spi",
+ 				     "allwinner,sun55i-a523-spi";
+@@ -700,6 +831,109 @@ gic: interrupt-controller@3400000 {
+ 			interrupt-controller;
+ 			reg = <0x03400000 0x10000>,
+ 			      <0x03460000 0x100000>;
++			/* Maintenance interrupt, needed by KVM */
++			interrupts = <GIC_PPI 9 IRQ_TYPE_LEVEL_HIGH>;
++		};
++
++		mmu_aw: iommu@3900000 {
++			compatible = "allwinner,iommu-v20";
++			reg = <0x03900000 0x20000>;
++			interrupts = <GIC_SPI 170 IRQ_TYPE_LEVEL_HIGH>,
++				     <GIC_SPI 171 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_AHB_IOMMU0_SYS>,
++				 <&ccu CLK_APB_IOMMU0_SYS>,
++				 <&ccu CLK_MBUS_IOMMU0_SYS>,
++				 <&ccu CLK_AHB_IOMMU1_SYS>,
++				 <&ccu CLK_APB_IOMMU1_SYS>,
++				 <&ccu CLK_MBUS_IOMMU1_SYS>,
++				 <&ccu CLK_MBUS_IOMMU0>,
++				 <&ccu CLK_MBUS_IOMMU1>;
++			clock-names = "iommu0-sys-hclk", "iommu0-sys-pclk",
++				      "iommu0-sys-mclk", "iommu1-sys-hclk",
++				      "iommu1-sys-pclk", "iommu1-sys-mclk",
++				      "iommu0-mbus", "iommu1-mbus";
++			resets = <&ccu RST_BUS_IOMMU0_SYS>,
++				 <&ccu RST_BUS_IOMMU1_SYS>;
++			#iommu-cells = <2>;
++			version = <0x16>;
++			tlb_prefetch = <0x3007f>;
++			tlb_invalid_mode = <1>;
++			ptw_invalid_mode = <1>;
++			masters = "USB", "CSI", "ISP", "VE_ENC", "dummy04",
++				  "dummy05", "VE_DEC0", "VE_DEC1", "DE0", "DI",
++				  "G2D", "EINK", "DEBUG_MODE";
++			status = "disabled";
++
++			usb {
++				iommu-master;
++				id = <0>;
++			};
++
++			csi {
++				iommu-master;
++				id = <1>;
++				power-domains = <&pck600 PD_VI>;
++			};
++
++			isp {
++				iommu-master;
++				id = <2>;
++				power-domains = <&pck600 PD_VI>;
++			};
++
++			ve-enc {
++				iommu-master;
++				id = <3>;
++				power-domains = <&pck600 PD_VE_ENC>;
++			};
++
++			dummy04 {
++				iommu-master;
++				id = <4>;
++				skip;
++			};
++
++			dummy05 {
++				iommu-master;
++				id = <5>;
++				skip;
++			};
++
++			ve-dec0 {
++				iommu-master;
++				id = <6>;
++				power-domains = <&pck600 PD_VE_DEC>;
++			};
++
++			ve-dec1 {
++				iommu-master;
++				id = <7>;
++				power-domains = <&pck600 PD_VE_DEC>;
++			};
++
++			de0 {
++				iommu-master;
++				id = <8>;
++				power-domains = <&pck600 PD_DE_SYS>;
++			};
++
++			di {
++				iommu-master;
++				id = <9>;
++				power-domains = <&pck600 PD_DE_SYS>;
++			};
++
++			g2d {
++				iommu-master;
++				id = <10>;
++				power-domains = <&pck600 PD_DE_SYS>;
++			};
++
++			eink {
++				iommu-master;
++				id = <11>;
++				power-domains = <&pck600 PD_DE_SYS>;
++			};
+ 		};
+ 
+ 		mmc0: mmc@4020000 {
+@@ -1207,6 +1441,7 @@ hdmi: hdmi@5520000 {
+ 			phys = <&hdmi_phy>;
+ 			phy-names = "phy";
+ 			power-domains = <&pck600 PD_VO1>;
++			#sound-dai-cells = <0>;
+ 			status = "disabled";
+ 
+ 			ports {
+@@ -1354,6 +1589,65 @@ opp-1008000000 {
+ 		};
+ 	};
+ 
++	ve_opp_table: ve-opp-table {
++		compatible = "allwinner,ve-operating-points";
++
++		opp-vf0000 {
++			opp-hz-0 = /bits/ 64 <624000000>;
++			opp-microvolt-0 = <800000>;
++		};
++
++		opp-vf0100 {
++			opp-hz-0 = /bits/ 64 <624000000>;
++			opp-microvolt-0 = <800000>;
++		};
++
++		opp-vf0101 {
++			opp-hz-0 = /bits/ 64 <624000000>;
++			opp-microvolt-0 = <800000>;
++		};
++
++		opp-vf0200 {
++			opp-hz-0 = /bits/ 64 <624000000>;
++			opp-microvolt-0 = <800000>;
++		};
++
++		opp-vf0201 {
++			opp-hz-0 = /bits/ 64 <624000000>;
++			opp-microvolt-0 = <800000>;
++		};
++
++		opp-vf0300 {
++			opp-hz-0 = /bits/ 64 <624000000>;
++			opp-microvolt-0 = <800000>;
++		};
++
++		opp-vf0400 {
++			opp-hz-0 = /bits/ 64 <624000000>;
++			opp-microvolt-0 = <800000>;
++		};
++
++		opp-vf0401 {
++			opp-hz-0 = /bits/ 64 <624000000>;
++			opp-microvolt-0 = <800000>;
++		};
++
++		opp-vf0500 {
++			opp-hz-0 = /bits/ 64 <624000000>;
++			opp-microvolt-0 = <800000>;
++		};
++
++		opp-vf0501 {
++			opp-hz-0 = /bits/ 64 <624000000>;
++			opp-microvolt-0 = <800000>;
++		};
++
++		opp-vf0600 {
++			opp-hz-0 = /bits/ 64 <624000000>;
++			opp-microvolt-0 = <800000>;
++		};
++	};
++
+ 	thermal-zones {
+ 		cpub-thermal {
+ 			polling-delay-passive = <500>;
+-- 
+2.43.0
+

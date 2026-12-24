@@ -1,0 +1,116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 14:00:02 +0000
+Subject: [PATCH] media: sunxi: vin: Fix module link errors on 7.3
+
+Rename cci_read() and cci_write(), which v4l2-cci exports under the same
+names, and import the DMA_BUF symbol namespace.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../platform/sunxi/vin/vin-cci/cci_helper.c   | 20 +++++++++----------
+ .../platform/sunxi/vin/vin-cci/cci_helper.h   |  4 ++--
+ drivers/media/platform/sunxi/vin/vin.c        |  1 +
+ 3 files changed, 13 insertions(+), 12 deletions(-)
+
+diff --git a/drivers/media/platform/sunxi/vin/vin-cci/cci_helper.c b/drivers/media/platform/sunxi/vin/vin-cci/cci_helper.c
+index 3842b1c81..89755f061 100644
+--- a/drivers/media/platform/sunxi/vin/vin-cci/cci_helper.c
++++ b/drivers/media/platform/sunxi/vin/vin-cci/cci_helper.c
+@@ -85,10 +85,10 @@ static ssize_t cci_sys_store(struct device *dev,
+ 	reg = (val >> 16) & 0xFFFF;
+ 	value = val & 0xFFFF;
+ 	if (cci_drv->read_flag == 0) {
+-		cci_write(sd, (addr_type) reg, (addr_type) value);
++		vin_cci_write(sd, (addr_type) reg, (addr_type) value);
+ 		cci_print("Write reg = 0x%x, write value = 0x%x\n", reg, value);
+ 	} else {
+-		cci_read(sd, (addr_type) reg,
++		vin_cci_read(sd, (addr_type) reg,
+ 			 (addr_type *)&cci_drv->read_value);
+ 		cci_print("Read reg = 0x%x, read value = 0x%x\n", reg,
+ 			  cci_drv->read_value);
+@@ -1070,7 +1070,7 @@ int twi_write_ndata_by_dma(struct v4l2_subdev *sd, struct regval_list *regs, int
+ }
+ */
+ 
+-int cci_write(struct v4l2_subdev *sd, addr_type addr, data_type value)
++int vin_cci_write(struct v4l2_subdev *sd, addr_type addr, data_type value)
+ {
+ 	struct cci_driver *cci_drv = v4l2_get_subdev_hostdata(sd);
+ 	int addr_width = cci_drv->addr_width;
+@@ -1091,9 +1091,9 @@ int cci_write(struct v4l2_subdev *sd, addr_type addr, data_type value)
+ 		return -1;
+ 	}
+ }
+-EXPORT_SYMBOL_GPL(cci_write);
++EXPORT_SYMBOL_GPL(vin_cci_write);
+ 
+-int cci_read(struct v4l2_subdev *sd, addr_type addr, data_type *value)
++int vin_cci_read(struct v4l2_subdev *sd, addr_type addr, data_type *value)
+ {
+ 	struct cci_driver *cci_drv = v4l2_get_subdev_hostdata(sd);
+ 	int addr_width = cci_drv->addr_width;
+@@ -1115,7 +1115,7 @@ int cci_read(struct v4l2_subdev *sd, addr_type addr, data_type *value)
+ 		return -1;
+ 	}
+ }
+-EXPORT_SYMBOL_GPL(cci_read);
++EXPORT_SYMBOL_GPL(vin_cci_read);
+ 
+ /*
+  * On most platforms, we'd rather do straight i2c I/O.
+@@ -1135,9 +1135,9 @@ int sensor_read(struct v4l2_subdev *sd, addr_type reg, data_type *value)
+ 		return -1;
+ 	}
+ 
+-	ret = cci_read(sd, reg, value);
++	ret = vin_cci_read(sd, reg, value);
+ 	while ((ret != 0) && (cnt < 2)) {
+-		ret = cci_read(sd, reg, value);
++		ret = vin_cci_read(sd, reg, value);
+ 		cnt++;
+ 	}
+ 	if (cnt > 0)
+@@ -1162,9 +1162,9 @@ int sensor_write(struct v4l2_subdev *sd, addr_type reg, data_type value)
+ 		return -1;
+ 	}
+ 
+-	ret = cci_write(sd, reg, value);
++	ret = vin_cci_write(sd, reg, value);
+ 	while ((ret != 0) && (cnt < 2)) {
+-		ret = cci_write(sd, reg, value);
++		ret = vin_cci_write(sd, reg, value);
+ 		cnt++;
+ 	}
+ 	if (cnt > 0)
+diff --git a/drivers/media/platform/sunxi/vin/vin-cci/cci_helper.h b/drivers/media/platform/sunxi/vin/vin-cci/cci_helper.h
+index 699d2ba5e..3c02509f6 100644
+--- a/drivers/media/platform/sunxi/vin/vin-cci/cci_helper.h
++++ b/drivers/media/platform/sunxi/vin/vin-cci/cci_helper.h
+@@ -119,8 +119,8 @@ extern int cci_write_a0_d16(struct v4l2_subdev *sd, unsigned short value);
+ extern int cci_write_a16_d8_continuous_helper(struct v4l2_subdev *sd,
+ 					      unsigned short addr,
+ 					      unsigned char *vals, uint size);
+-extern int cci_read(struct v4l2_subdev *sd, addr_type addr, data_type *value);
+-extern int cci_write(struct v4l2_subdev *sd, addr_type addr, data_type value);
++extern int vin_cci_read(struct v4l2_subdev *sd, addr_type addr, data_type *value);
++extern int vin_cci_write(struct v4l2_subdev *sd, addr_type addr, data_type value);
+ 
+ extern struct v4l2_subdev *cci_bus_match(char *name, unsigned short cci_id,
+ 					 unsigned short cci_saddr);
+diff --git a/drivers/media/platform/sunxi/vin/vin.c b/drivers/media/platform/sunxi/vin/vin.c
+index f074e924f..97a3cee1f 100644
+--- a/drivers/media/platform/sunxi/vin/vin.c
++++ b/drivers/media/platform/sunxi/vin/vin.c
+@@ -2806,5 +2806,6 @@ module_exit(vin_exit);
+ 
+ MODULE_AUTHOR("yangfeng");
+ MODULE_LICENSE("Dual BSD/GPL");
++MODULE_IMPORT_NS("DMA_BUF");
+ MODULE_DESCRIPTION("Video Input Module for Allwinner");
+ MODULE_VERSION("1.0.0");
+-- 
+2.43.0
+

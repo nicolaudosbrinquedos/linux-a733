@@ -1,0 +1,187 @@
+From: Claude <noreply@anthropic.com>
+Subject: [PATCH] aic8800: read the firmware from kernel threads on Linux 7.3
+
+Against github.com/radxa-pkg/aic8800 d0b8883 with its own debian/patches.
+- SDIO: open the firmware in the root file system of user space (a kernel
+  thread no longer sees it since 7.3); terminate the firmware path string
+- USB: AIC_FDRV_NAME=<name> renames the WiFi module, because the SDIO
+  driver uses the same name
+
+---
+diff --git a/src/SDIO/driver_fw/driver/aic8800/aic8800_bsp/aic8800dc_compat.c b/src/SDIO/driver_fw/driver/aic8800/aic8800_bsp/aic8800dc_compat.c
+index 64fbb01..97579d2 100644
+--- a/src/SDIO/driver_fw/driver/aic8800/aic8800_bsp/aic8800dc_compat.c
++++ b/src/SDIO/driver_fw/driver/aic8800/aic8800_bsp/aic8800dc_compat.c
+@@ -1,3 +1,4 @@
++#include "../aic_init_fs.h"
+ #include <linux/version.h>
+ #include "aic8800dc_compat.h"
+ #include "aic_bsp_driver.h"
+@@ -2496,7 +2497,7 @@ int aicwf_dpd_result_write_8800dc(void *buf, int buf_len)
+     len = snprintf(path, FW_PATH_MAX_LEN, "%s/%s", AICBSP_FW_PATH, FW_DPDRESULT_NAME_8800DC);
+     printk("%s\n", path);
+ 
+-    fp = filp_open(path, O_RDWR | O_CREAT, 0644);
++    fp = aic_filp_open(path, O_RDWR | O_CREAT, 0644);
+     if (IS_ERR(fp)) {
+         AICWFDBG(LOGINFO, "fp open fial\n");
+ 		__putname(path);
+diff --git a/src/SDIO/driver_fw/driver/aic8800/aic8800_bsp/aic_bsp_driver.c b/src/SDIO/driver_fw/driver/aic8800/aic8800_bsp/aic_bsp_driver.c
+index 138c8d3..f435bbc 100644
+--- a/src/SDIO/driver_fw/driver/aic8800/aic8800_bsp/aic_bsp_driver.c
++++ b/src/SDIO/driver_fw/driver/aic8800/aic8800_bsp/aic_bsp_driver.c
+@@ -11,6 +11,7 @@
+  ******************************************************************************
+  */
+ 
++#include "../aic_init_fs.h"
+ #include <linux/list.h>
+ #include <linux/version.h>
+ #include <linux/delay.h>
+@@ -576,7 +577,7 @@ int rwnx_load_firmware(u32 **fw_buf, const char *name, struct device *device)
+ 	printk("%s :firmware path = %s  \n", __func__, path);
+ 
+ 	/* open the firmware file */
+-	fp = filp_open(path, O_RDONLY, 0);
++	fp = aic_filp_open(path, O_RDONLY, 0);
+ 	if (IS_ERR_OR_NULL(fp)) {
+ 		printk("%s: %s file failed to open\n", __func__, name);
+ 		*fw_buf = NULL;
+@@ -1103,7 +1104,7 @@ int is_file_exist(char* name)
+ 
+     len = snprintf(path, FW_PATH_MAX_LEN, "%s/%s", AICBSP_FW_PATH, name);
+ 
+-    fp = filp_open(path, O_RDONLY, 0);
++    fp = aic_filp_open(path, O_RDONLY, 0);
+     if (IS_ERR(fp)) {
+         __putname(path);
+         fp = NULL;
+diff --git a/src/SDIO/driver_fw/driver/aic8800/aic8800_bsp/aicsdio.c b/src/SDIO/driver_fw/driver/aic8800/aic8800_bsp/aicsdio.c
+index 15e5469..426f4fd 100644
+--- a/src/SDIO/driver_fw/driver/aic8800/aic8800_bsp/aicsdio.c
++++ b/src/SDIO/driver_fw/driver/aic8800/aic8800_bsp/aicsdio.c
+@@ -2068,9 +2068,9 @@ fail:
+ 
+ void get_fw_path(char* fw_path){
+ 	if (strlen(aic_fw_path) > 0) {
+-		memcpy(fw_path, aic_fw_path, strlen(aic_fw_path));
++		strscpy(fw_path, aic_fw_path, FW_PATH_MAX);
+ 	}else{
+-		memcpy(fw_path, aic_default_fw_path, strlen(aic_default_fw_path));
++		strscpy(fw_path, aic_default_fw_path, FW_PATH_MAX);
+ 	}
+ }
+ 
+diff --git a/src/SDIO/driver_fw/driver/aic8800/aic8800_fdrv/rwnx_msg_tx.c b/src/SDIO/driver_fw/driver/aic8800/aic8800_fdrv/rwnx_msg_tx.c
+index 4902ced..e101032 100644
+--- a/src/SDIO/driver_fw/driver/aic8800/aic8800_fdrv/rwnx_msg_tx.c
++++ b/src/SDIO/driver_fw/driver/aic8800/aic8800_fdrv/rwnx_msg_tx.c
+@@ -10,6 +10,7 @@
+  ******************************************************************************
+  */
+ 
++#include "../aic_init_fs.h"
+ #include "rwnx_msg_tx.h"
+ #include "rwnx_mod_params.h"
+ #include "reg_access.h"
+@@ -1060,7 +1061,7 @@ int rwnx_rf_write_file(void *buf, int buf_len)
+ 	len = snprintf(path, FW_PATH_MAX_LEN_RF, "%s/%s", aic_fw_path, FW_RF_CALIB_FILE);
+ 	AICWFDBG(LOGINFO, "%s: path=%s\n", __func__,path);
+ 	
+-	fp = filp_open(path, O_RDWR | O_CREAT, 0644);
++	fp = aic_filp_open(path, O_RDWR | O_CREAT, 0644);
+ 	if (IS_ERR(fp)) {
+ 	  AICWFDBG(LOGINFO, "fp open fial\n");
+ 	  __putname(path);
+@@ -1105,7 +1106,7 @@ int is_file_exist_rf(char* name)
+ 
+     len = snprintf(path, FW_PATH_MAX_LEN_RF, "%s/%s", aic_fw_path, name);
+ 
+-    fp = filp_open(path, O_RDONLY, 0);
++    fp = aic_filp_open(path, O_RDONLY, 0);
+     if (IS_ERR(fp)) {
+         __putname(path);
+         fp = NULL;
+@@ -1198,7 +1199,7 @@ int rwnx_send_rf_calib_req(struct rwnx_hw *rwnx_hw, struct mm_set_rf_calib_cfm *
+ 				return -2;
+ 			}
+ 
+-			fp = filp_open(path, O_RDONLY, 0);
++			fp = aic_filp_open(path, O_RDONLY, 0);
+ 			if (IS_ERR_OR_NULL(fp)) 
+ 			{
+ 				AICWFDBG(LOGERROR, "%s: %s file failed to open\n", __func__, FW_RF_CALIB_FILE);
+diff --git a/src/SDIO/driver_fw/driver/aic8800/aic8800_fdrv/rwnx_platform.c b/src/SDIO/driver_fw/driver/aic8800/aic8800_fdrv/rwnx_platform.c
+index 0bde1fa..552dcfa 100644
+--- a/src/SDIO/driver_fw/driver/aic8800/aic8800_fdrv/rwnx_platform.c
++++ b/src/SDIO/driver_fw/driver/aic8800/aic8800_fdrv/rwnx_platform.c
+@@ -8,6 +8,7 @@
+  ******************************************************************************
+  */
+ 
++#include "../aic_init_fs.h"
+ #include <linux/module.h>
+ #include <linux/firmware.h>
+ #include <linux/delay.h>
+@@ -675,7 +676,7 @@ static int rwnx_load_firmware(u32 **fw_buf, const char *name, struct device *dev
+     AICWFDBG(LOGINFO, "%s :firmware path = %s  \n", __func__, path);
+ 
+     /* open the firmware file */
+-    fp = filp_open(path, O_RDONLY, 0);
++    fp = aic_filp_open(path, O_RDONLY, 0);
+     if (IS_ERR_OR_NULL(fp)) {
+         AICWFDBG(LOGERROR, "%s: %s file failed to open\n", __func__, name);
+         *fw_buf = NULL;
+@@ -2227,7 +2228,7 @@ static int aic_load_firmware(u32 ** fw_buf, char *fw_path,const char *name, stru
+ 
+ 
+     /* open the firmware file */
+-    fp=filp_open(path, O_RDONLY, 0);
++    fp=aic_filp_open(path, O_RDONLY, 0);
+     if(IS_ERR(fp) || (!fp)){
+ 		printk("%s: %s file failed to open\n", __func__, name);
+ 		if(IS_ERR(fp)){
+diff --git a/src/SDIO/driver_fw/driver/aic8800/aic_init_fs.h b/src/SDIO/driver_fw/driver/aic8800/aic_init_fs.h
+new file mode 100644
+index 0000000..2c1adaf
+--- /dev/null
++++ b/src/SDIO/driver_fw/driver/aic8800/aic_init_fs.h
+@@ -0,0 +1,25 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef _AIC_INIT_FS_H_
++#define _AIC_INIT_FS_H_
++
++#include <linux/fs.h>
++#include <linux/fs_struct.h>
++
++/*
++ * Since Linux 7.3 a kernel thread does not see the root file system of user
++ * space. The SDIO card is probed from one, and the firmware is read there.
++ */
++static inline struct file *aic_filp_open(const char *path, int flags, umode_t mode)
++{
++	struct file *fp = NULL;
++
++#ifdef scoped_with_init_fs
++	scoped_with_init_fs()
++		fp = filp_open(path, flags, mode);
++#else
++	fp = filp_open(path, flags, mode);
++#endif
++	return fp;
++}
++
++#endif /* _AIC_INIT_FS_H_ */
+diff --git a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/Makefile b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/Makefile
+index 4638647..8c95ac5 100644
+--- a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/Makefile
++++ b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/Makefile
+@@ -5,7 +5,7 @@ EXTRA_CFLAGS += -Wno-unused-variable
+ RWNX_VERS_NUM := 6.4.3.0
+ 
+ CONFIG_AIC8800_WLAN_SUPPORT = m
+-MODULE_NAME = aic8800_fdrv
++MODULE_NAME = $(if $(AIC_FDRV_NAME),$(AIC_FDRV_NAME),aic8800_fdrv)
+ CONFIG_COUNTRY_CODE = "00"
+ 
+ # Support of bootrom start

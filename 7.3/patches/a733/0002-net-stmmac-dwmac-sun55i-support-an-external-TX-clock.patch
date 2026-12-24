@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 12:55:10 +0000
+Subject: [PATCH] net: stmmac: dwmac-sun55i: support an external TX clock and a
+ PHY clock
+
+The GMAC can take its 125 MHz RGMII TX clock from the internal PLL or from
+the PHY. The driver always selected the internal one, but boards such as
+the Orange Pi 4 Pro feed it from the YT8531 (the BSP property for this is
+aw,rgmii-clk-ext). Add allwinner,ext-tx-clk to select it.
+
+The same board clocks the PHY with the 25 MHz SoC output, so enable an
+optional "phy" clock before the MDIO bus is scanned.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/net/ethernet/stmicro/stmmac/dwmac-sun55i.c | 14 +++++++++++++-
+ 1 file changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/net/ethernet/stmicro/stmmac/dwmac-sun55i.c b/drivers/net/ethernet/stmicro/stmmac/dwmac-sun55i.c
+index 3d434a52f..78145c527 100644
+--- a/drivers/net/ethernet/stmicro/stmmac/dwmac-sun55i.c
++++ b/drivers/net/ethernet/stmicro/stmmac/dwmac-sun55i.c
+@@ -12,6 +12,7 @@
+ #include <linux/bitfield.h>
+ #include <linux/bitops.h>
+ #include <linux/bits.h>
++#include <linux/clk.h>
+ #include <linux/mfd/syscon.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
+@@ -171,7 +172,12 @@ static int sun55i_gmac200_setup(struct platform_device *pdev,
+ 	case PHY_INTERFACE_MODE_RGMII_ID:
+ 	case PHY_INTERFACE_MODE_RGMII_RXID:
+ 	case PHY_INTERFACE_MODE_RGMII_TXID:
+-		reg |= SYSCON_EPIT | SYSCON_ETCS_INT_GMII;
++		reg |= SYSCON_EPIT;
++		/* The 125 MHz TX clock can come from the PHY (CLKIN pin) */
++		if (of_property_read_bool(node, "allwinner,ext-tx-clk"))
++			reg |= SYSCON_ETCS_EXT_GMII;
++		else
++			reg |= SYSCON_ETCS_INT_GMII;
+ 		break;
+ 	case PHY_INTERFACE_MODE_RMII:
+ 		reg |= SYSCON_RMII_EN;
+@@ -225,6 +231,12 @@ static int sun55i_gmac200_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		return dev_err_probe(dev, ret, "Failed to get or enable PHY supply\n");
+ 
++	/* Some boards clock the PHY from the SoC, it must run before the MDIO scan */
++	clk = devm_clk_get_optional_enabled(dev, "phy");
++	if (IS_ERR(clk))
++		return dev_err_probe(dev, PTR_ERR(clk),
++				     "Failed to get or enable PHY clock\n");
++
+ 	return devm_stmmac_pltfr_probe(pdev, plat_dat, &stmmac_res);
+ }
+ 
+-- 
+2.43.0
+

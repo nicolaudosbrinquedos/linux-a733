@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 12:55:10 +0000
+Subject: [PATCH] dmaengine: sun6i: route the A733 channel interrupts to the
+ ARM cores
+
+The A733 DMA controller is shared with the RISC-V coprocessor and has one
+interrupt routing register for each side (0x34 and 0x38). The Allwinner BSP
+driver programs both at probe; this driver did not touch them and depended
+on what the firmware left there. Write the same values as the BSP.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/dma/sun6i-dma.c | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/drivers/dma/sun6i-dma.c b/drivers/dma/sun6i-dma.c
+index c5e830249..2b441453f 100644
+--- a/drivers/dma/sun6i-dma.c
++++ b/drivers/dma/sun6i-dma.c
+@@ -47,6 +47,15 @@
+ #define SUN8I_DMA_GATE_ENABLE	0x4
+ 
+ #define SUNXI_H3_SECURE_REG		0x20
++
++/*
++ * The A733 can route the channel interrupts either to the ARM cores or to
++ * the RISC-V coprocessor. There is one enable register for each side.
++ */
++#define DMA_IRQ_CPU_ROUTE_A733		0x34
++#define DMA_IRQ_MCU_ROUTE_A733		0x38
++#define DMA_IRQ_CPU_ROUTE_CHANS		0x00ff
++#define DMA_IRQ_MCU_ROUTE_CHANS		0xff00
+ #define SUNXI_H3_DMA_GATE		0x28
+ #define SUNXI_H3_DMA_GATE_ENABLE	0x4
+ 
+@@ -158,6 +167,7 @@ struct sun6i_dma_config {
+ 	u32 src_high_addr_mask;
+ 	u32 dst_high_addr_mask;
+ 	bool has_mbus_clk;
++	bool has_irq_routing;
+ 	u32 irq_stride;
+ 	u32 irq_en_offset;
+ 	u32 irq_stat_offset;
+@@ -1346,6 +1356,7 @@ static struct sun6i_dma_config sun60i_a733_dma_cfg = {
+ 	.src_high_addr_mask = SRC_HIGH_ADDR_32G_MASK,
+ 	.dst_high_addr_mask = DST_HIGH_ADDR_32G_MASK,
+ 	.has_mbus_clk = true,
++	.has_irq_routing = true,
+ 	.irq_stride      = DMA_IRQ_STRIDE_A733,
+ 	.irq_en_offset   = DMA_IRQ_EN_OFFSET_A733,
+ 	.irq_stat_offset = DMA_IRQ_STAT_OFFSET_A733,
+@@ -1541,6 +1552,11 @@ static int sun6i_dma_probe(struct platform_device *pdev)
+ 		}
+ 	}
+ 
++	if (sdc->cfg->has_irq_routing) {
++		writel(DMA_IRQ_CPU_ROUTE_CHANS, sdc->base + DMA_IRQ_CPU_ROUTE_A733);
++		writel(DMA_IRQ_MCU_ROUTE_CHANS, sdc->base + DMA_IRQ_MCU_ROUTE_A733);
++	}
++
+ 	ret = devm_request_irq(&pdev->dev, sdc->irq, sun6i_dma_interrupt, 0,
+ 			       dev_name(&pdev->dev), sdc);
+ 	if (ret) {
+-- 
+2.43.0
+

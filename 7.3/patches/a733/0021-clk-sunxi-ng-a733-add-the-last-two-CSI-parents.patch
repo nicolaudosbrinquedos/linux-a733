@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 13:41:20 +0000
+Subject: [PATCH] clk: sunxi-ng: a733: add the last two CSI parents
+
+VIDEO0PLL4X and VIDEO1PLL4X, as in the CSI_CLK_REG description of the user
+manual.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/clk/sunxi-ng/ccu-sun60i-a733.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+index fce2cc3be..297bfc940 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+@@ -1537,6 +1537,8 @@ static const struct clk_hw *csi_parents[] = {
+ 	&pll_periph0_480M_clk.common.hw,
+ 	&pll_periph0_400M_clk.hw,
+ 	&pll_periph0_600M_clk.hw,
++	&pll_video0_4x_clk.common.hw,
++	&pll_video1_4x_clk.common.hw,
+ };
+ static SUNXI_CCU_M_HW_WITH_MUX_GATE(csi_clk, "csi", csi_parents, 0x1840,
+ 				    0, 5,	/* M */
+-- 
+2.43.0
+

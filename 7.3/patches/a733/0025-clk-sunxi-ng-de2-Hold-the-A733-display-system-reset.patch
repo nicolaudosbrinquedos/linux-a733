@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 14:00:02 +0000
+Subject: [PATCH] clk: sunxi-ng: de2: Hold the A733 display system reset
+
+The reset covers the whole display island, 2D engine and deinterlacer
+included. Keep it released while the display clocks are bound.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/clk/sunxi-ng/ccu-sun8i-de2.c | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/clk/sunxi-ng/ccu-sun8i-de2.c b/drivers/clk/sunxi-ng/ccu-sun8i-de2.c
+index 6d1e481be..89201250f 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun8i-de2.c
++++ b/drivers/clk/sunxi-ng/ccu-sun8i-de2.c
+@@ -389,7 +389,7 @@ static const struct regmap_config sun8i_de2_ccu_regmap_config = {
+ static int sunxi_de2_clk_probe(struct platform_device *pdev)
+ {
+ 	struct clk *bus_clk, *mod_clk;
+-	struct reset_control *rstc;
++	struct reset_control *rstc, *sys_rstc;
+ 	void __iomem *reg;
+ 	const struct sunxi_ccu_desc *ccu_desc;
+ 	int ret;
+@@ -417,6 +417,17 @@ static int sunxi_de2_clk_probe(struct platform_device *pdev)
+ 		return dev_err_probe(&pdev->dev, PTR_ERR(rstc),
+ 				     "Couldn't get reset control\n");
+ 
++	/*
++	 * On the A733 one more reset covers the whole display island, 2D
++	 * engine and deinterlacer included. Hold it released for as long as
++	 * the display is there, so that none of the others can assert it.
++	 */
++	sys_rstc = devm_reset_control_get_optional_shared_deasserted(&pdev->dev,
++								     "sys");
++	if (IS_ERR(sys_rstc))
++		return dev_err_probe(&pdev->dev, PTR_ERR(sys_rstc),
++				     "Couldn't get display system reset\n");
++
+ 	/* The clocks need to be enabled for us to access the registers */
+ 	ret = clk_prepare_enable(bus_clk);
+ 	if (ret) {
+-- 
+2.43.0
+
