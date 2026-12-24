@@ -1,0 +1,339 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 17:37:09 +0000
+Subject: [PATCH] arm64: dts: allwinner: orange-pi-4-pro: Follow the schematic
+ V1.3.2
+
+Checked pin by pin and rail by rail:
+
+- UART0 is on PB0 and PB1, as in boot0 of this board. PB9 and PB10 are the
+  I2C bus of CAM1, so the console and that camera work together.
+- PB8 is the enable input of the speaker amplifier, not a USB supply. Add the
+  amplifier and the headphone contact.
+- The USB 2.0 lines of the blue port are USB0. The device mode overlay used
+  the USB 3 controller, whose USB 2.0 lines go to the black port below it. Use
+  the MUSB, and switch off the 5 V of the port, which would feed the other
+  computer.
+- Banks PC and PH are on cldo5, PD on swout1, PE on bldo1.
+- Reset the Ethernet PHY through PH16.
+- The touch panel is on swout1 and the WiFi IO on bldo5.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../sun60i-a733-orangepi-4-pro-cam1.dtso      |  8 +-
+ .../sun60i-a733-orangepi-4-pro-lcd.dtso       |  2 +-
+ ...sun60i-a733-orangepi-4-pro-usb-device.dtso | 44 +++++++--
+ .../allwinner/sun60i-a733-orangepi-4-pro.dts  | 94 +++++++++++++++----
+ 4 files changed, 114 insertions(+), 34 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-cam1.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-cam1.dtso
+index 434ebbec7..6bb8d6d62 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-cam1.dtso
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-cam1.dtso
+@@ -1,7 +1,6 @@
+ // SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+ /*
+- * Orange Pi 4 Pro: IMX219 on the CAM1 connector, as /dev/video0.
+- * Its I2C bus shares PB9/PB10 with the debug UART, which goes away.
++ * Orange Pi 4 Pro: IMX219 on the CAM1 connector, as /dev/video0
+  */
+ 
+ /dts-v1/;
+@@ -9,11 +8,6 @@
+ 
+ #include <dt-bindings/gpio/gpio.h>
+ 
+-/* These pins belong to the debug console otherwise */
+-&uart0 {
+-	status = "disabled";
+-};
+-
+ &csi2 {
+ 	status = "okay";
+ };
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-lcd.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-lcd.dtso
+index 63817dc7d..498944fc2 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-lcd.dtso
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-lcd.dtso
+@@ -64,7 +64,7 @@ touchscreen@14 {
+ 		interrupts = <9 25 IRQ_TYPE_LEVEL_HIGH>; /* PJ25 */
+ 		irq-gpios = <&pio 9 25 GPIO_ACTIVE_HIGH>;
+ 		reset-gpios = <&pio 6 10 GPIO_ACTIVE_HIGH>; /* PG10 */
+-		AVDD28-supply = <&reg_swout2>;
++		AVDD28-supply = <&reg_swout1>;
+ 		touchscreen-size-x = <1280>;
+ 		touchscreen-size-y = <800>;
+ 		touchscreen-inverted-x;
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb-device.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb-device.dtso
+index f49495232..fe1dbe725 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb-device.dtso
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb-device.dtso
+@@ -1,14 +1,46 @@
+ // SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+ /*
+- * Orange Pi 4 Pro: the blue USB port as a device, for adb and the like.
+- * /sys/class/usb_role/ switches it back to host
++ * Orange Pi 4 Pro: the blue USB port as a USB 2.0 device, for adb and the like.
++ *
++ * D+ and D- of that port are USB0, not the USB 3 controller. Its 5 V switch is
++ * shared with the black port below it and has to be off, or the board feeds the
++ * computer at the other end, so neither of the two ports is a host with this.
++ *
++ * The switch is on from power-up until this device tree is in use: connect the
++ * A to A cable after the kernel has started, or use one without the 5 V wire.
+  */
+ 
+ /dts-v1/;
+ /plugin/;
+ 
+-&dwc3 {
+-	dr_mode = "otg";
+-	usb-role-switch;
+-	role-switch-default-mode = "peripheral";
++#include <dt-bindings/gpio/gpio.h>
++
++&ehci0 {
++	status = "disabled";
++};
++
++&ohci0 {
++	status = "disabled";
++};
++
++&pio {
++	usb30-vbus-off-hog {
++		gpio-hog;
++		gpios = <1 7 GPIO_ACTIVE_HIGH>; /* PB7 */
++		output-high;
++		line-name = "usb30-vbus-off";
++	};
++};
++
++&reg_usb1_vbus {
++	status = "disabled";
++};
++
++&usb3 {
++	status = "disabled";
++};
++
++&usb_otg {
++	dr_mode = "peripheral";
++	status = "okay";
+ };
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+index ffd575a33..f4ad478da 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+@@ -3,8 +3,9 @@
+  * Orange Pi 4 Pro (Allwinner A733), Linux 7.3.
+  *
+  * Every node describes something this board has. Sources: the board manual
+- * v1.4, the board device tree of Orange Pi (6.6 BSP), the A733 datasheet for
+- * the pin functions, and what was tested on the board with Linux 6.18.
++ * v1.4, the schematic V1.3.2, the board device tree of Orange Pi (6.6 BSP),
++ * the A733 datasheet for the pin functions, and what was tested on the board
++ * with Linux 6.18 and with the vendor kernel.
+  */
+ 
+ /dts-v1/;
+@@ -16,6 +17,7 @@
+ 
+ #include <dt-bindings/clock/sun60i-a733-serdes-ccu.h>
+ #include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/linux-event-codes.h>
+ #include <dt-bindings/interrupt-controller/irq.h>
+ #include <dt-bindings/leds/common.h>
+ 
+@@ -73,6 +75,22 @@ ext_osc32k: ext-osc32k-clk {
+ 		clock-output-names = "ext_osc32k";
+ 	};
+ 
++	/*
++	 * Only reported to user space. The sound card does not switch on it, so
++	 * the outputs keep working whatever the contact of the jack says.
++	 */
++	gpio-keys {
++		compatible = "gpio-keys";
++
++		switch-headphone {
++			label = "Headphone jack";
++			gpios = <&pio 9 24 GPIO_ACTIVE_LOW>; /* PJ24 */
++			linux,input-type = <EV_SW>;
++			linux,code = <SW_HEADPHONE_INSERT>;
++			debounce-interval = <200>;
++		};
++	};
++
+ 	hdmi-connector {
+ 		compatible = "hdmi-connector";
+ 		type = "a";
+@@ -92,6 +110,22 @@ analog-sound {
+ 		simple-audio-card,mclk-fs = <256>;
+ 		simple-audio-card,bitclock-master = <&analog_sound_cpu>;
+ 		simple-audio-card,frame-master = <&analog_sound_cpu>;
++		simple-audio-card,aux-devs = <&speaker_amp>;
++		simple-audio-card,widgets =
++			"Headphone", "Headphones",
++			"Speaker", "Speaker",
++			"Microphone", "Headset Mic",
++			"Microphone", "Internal Mic";
++		simple-audio-card,pin-switches = "Headphones", "Speaker";
++		simple-audio-card,routing =
++			"Headphones", "HPOL",
++			"Headphones", "HPOR",
++			"Speaker Amp INL", "HPOL",
++			"Speaker Amp INR", "HPOR",
++			"Speaker", "Speaker Amp OUTL",
++			"Speaker", "Speaker Amp OUTR",
++			"INPUT1", "Headset Mic",
++			"INPUT2", "Internal Mic";
+ 
+ 		analog_sound_cpu: simple-audio-card,cpu {
+ 			sound-dai = <&i2s4>;
+@@ -152,11 +186,16 @@ reg_sd_3v3: sd-3v3 {
+ 		regulator-always-on;
+ 	};
+ 
++	/*
++	 * U90 makes the 3.3 V of the M.2 slot from the 5 V input. The PMIC only
++	 * feeds the bank of PERST# and WAKE#, from swout1.
++	 */
+ 	reg_pcie_3v3: pcie-3v3 {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "pcie-slot-3v3";
+ 		regulator-min-microvolt = <3300000>;
+ 		regulator-max-microvolt = <3300000>;
++		vin-supply = <&reg_vcc5v>;
+ 		gpio = <&r_pio 0 3 GPIO_ACTIVE_HIGH>; /* PL3 */
+ 		enable-active-high;
+ 		regulator-always-on;
+@@ -182,17 +221,27 @@ reg_usb1_vbus: usb1-vbus {
+ 		regulator-always-on;
+ 	};
+ 
++	/*
++	 * The two USB 2.0 ports behind the hub. The switch has a pull-up on its
++	 * enable input and the transistor PE9 would drive is not fitted.
++	 */
+ 	reg_usb_hub: usb-hub-5v {
+ 		compatible = "regulator-fixed";
+-		regulator-name = "usb-hub-power";
++		regulator-name = "vcc5v-usb20";
+ 		regulator-min-microvolt = <5000000>;
+ 		regulator-max-microvolt = <5000000>;
+ 		vin-supply = <&reg_vcc5v>;
+-		gpio = <&pio 1 8 GPIO_ACTIVE_HIGH>; /* PB8 */
+-		enable-active-high;
+ 		regulator-always-on;
+ 	};
+ 
++	/* AW8735, mono, on the second output pair of the codec */
++	speaker_amp: speaker-amplifier {
++		compatible = "simple-audio-amplifier";
++		enable-gpios = <&pio 1 8 GPIO_ACTIVE_HIGH>; /* PB8 */
++		VCC-supply = <&reg_vcc5v>;
++		sound-name-prefix = "Speaker Amp";
++	};
++
+ 	wifi_pwrseq: wifi-pwrseq {
+ 		compatible = "mmc-pwrseq-simple";
+ 		reset-gpios = <&r_pio 1 1 GPIO_ACTIVE_LOW>; /* PM1 */
+@@ -268,8 +317,9 @@ &g2d {
+ 
+ &gmac0 {
+ 	/*
+-	 * The RGMII TX clock comes from the 125 MHz output of the PHY, and the
+-	 * PHY itself runs from the 25 MHz clock of the SoC. Both MAC and PHY
++	 * The RGMII TX clock comes from the 125 MHz output of the PHY. The PHY
++	 * has a crystal; on V1.3.2 the 25 MHz clock of the SoC stops at a
++	 * resistor that is not fitted, and it stays as on 6.18. Both MAC and PHY
+ 	 * delays below are the ones in use on 6.18.
+ 	 */
+ 	clocks = <&ccu CLK_BUS_GMAC0>, <&ccu CLK_MBUS_GMAC0>,
+@@ -354,6 +404,9 @@ ext_rgmii_phy: ethernet-phy@1 {
+ 		compatible = "ethernet-phy-ieee802.3-c22";
+ 		reg = <1>;
+ 		max-speed = <1000>;
++		reset-gpios = <&pio 7 16 GPIO_ACTIVE_LOW>; /* PH16 */
++		reset-assert-us = <10000>;
++		reset-deassert-us = <150000>;
+ 		motorcomm,clk-out-frequency-hz = <125000000>;
+ 		rx-internal-delay-ps = <1900>;
+ 		tx-internal-delay-ps = <150>;
+@@ -404,7 +457,7 @@ &mmc1 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&mmc1_pins>;
+ 	vmmc-supply = <&reg_dcdc1>;
+-	vqmmc-supply = <&reg_cldo1>;
++	vqmmc-supply = <&reg_bldo5>;
+ 	mmc-pwrseq = <&wifi_pwrseq>;
+ 	/*
+ 	 * The vendor kernel tunes the module at 200 MHz on this board, and it
+@@ -454,13 +507,13 @@ &pcie_port {
+ };
+ 
+ &pio {
+-	/*
+-	 * Only the banks whose rail is known on this board. PB, PC, PD and PI
+-	 * work with what the firmware left on and are not described.
+-	 */
++	/* Schematic V1.3.2, sheets 5 and 8. PB is on VCC-IO, also swout2 */
++	vcc-pc-supply = <&reg_cldo5>;
++	vcc-pd-supply = <&reg_swout1>;
++	vcc-pe-supply = <&reg_bldo1>;
+ 	vcc-pf-supply = <&reg_swout2>;
+ 	vcc-pg-supply = <&reg_bldo5>;
+-	vcc-ph-supply = <&reg_swout2>;
++	vcc-ph-supply = <&reg_cldo5>;
+ 	vcc-pj-supply = <&reg_bldo2>;
+ 	vcc-pk-supply = <&reg_bldo1>;
+ 
+@@ -709,9 +762,10 @@ spi0_cs_pin: spi0-cs-pin {
+ 		bias-pull-up;
+ 	};
+ 
++	/* boot0 uses the same pins. PB9 and PB10 are the I2C bus of CAM1 */
+ 	uart0_pins: uart0-pins {
+-		pins = "PB9", "PB10";
+-		allwinner,pinmux = <2>;
++		pins = "PB0", "PB1";
++		allwinner,pinmux = <3>;
+ 		function = "uart0";
+ 	};
+ 
+@@ -748,8 +802,8 @@ reg_dcdc1: dcdc1 {
+ 
+ 			reg_dcdc2: dcdc2 {
+ 				regulator-always-on;
+-				/* The vendor also lists HDMI as a consumer */
+-				regulator-name = "vdd-npu-hdmi";
++				/* System, VE, HDMI and serdes core supply */
++				regulator-name = "vdd-sys";
+ 			};
+ 
+ 			reg_dcdc3: dcdc3 {
+@@ -790,8 +844,8 @@ reg_bldo1: bldo1 {
+ 				regulator-always-on;
+ 				regulator-min-microvolt = <1800000>;
+ 				regulator-max-microvolt = <1800000>;
+-				/* Also PCIe 1.8 V, bank PE and the camera interface */
+-				regulator-name = "vcc-pk-pe-mcsi-pcie";
++				/* Also the 1.8 V side of the RGMII interface */
++				regulator-name = "vcc-pk-pe-mcsi-phy";
+ 			};
+ 
+ 			reg_bldo2: bldo2 {
+@@ -833,7 +887,7 @@ reg_cldo5: cldo5 {
+ 				regulator-always-on;
+ 				regulator-min-microvolt = <1800000>;
+ 				regulator-max-microvolt = <1800000>;
+-				/* Also the 1.8 V side of bank PF */
++				/* Also banks PC, PH and the 1.8 V side of PF */
+ 				regulator-name = "vcc-serdes";
+ 			};
+ 		};
+-- 
+2.43.0
+

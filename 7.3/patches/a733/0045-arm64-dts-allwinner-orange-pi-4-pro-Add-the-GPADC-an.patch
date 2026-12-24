@@ -1,0 +1,93 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 17:38:36 +0000
+Subject: [PATCH] arm64: dts: allwinner: orange-pi-4-pro: Add the GPADC and the
+ headset contact
+
+The microphone contact of the headset jack goes to channel 4 (schematic
+V1.3.2, sheets 9 and 16). Only the voltage is exposed: headphones without a
+microphone short the contact, so a button needs values measured first.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../iio/adc/allwinner,sun20i-d1-gpadc.yaml         |  9 +++++++--
+ .../dts/allwinner/sun60i-a733-orangepi-4-pro.dts   |  9 +++++++++
+ arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi     | 14 ++++++++++++++
+ 3 files changed, 30 insertions(+), 2 deletions(-)
+
+diff --git a/Documentation/devicetree/bindings/iio/adc/allwinner,sun20i-d1-gpadc.yaml b/Documentation/devicetree/bindings/iio/adc/allwinner,sun20i-d1-gpadc.yaml
+index 6467800d3..4ab3269e9 100644
+--- a/Documentation/devicetree/bindings/iio/adc/allwinner,sun20i-d1-gpadc.yaml
++++ b/Documentation/devicetree/bindings/iio/adc/allwinner,sun20i-d1-gpadc.yaml
+@@ -19,6 +19,10 @@ properties:
+           - enum:
+               - allwinner,sun50i-h616-gpadc
+           - const: allwinner,sun20i-d1-gpadc
++      - items:
++          - enum:
++              - allwinner,sun60i-a733-gpadc
++          - const: allwinner,sun55i-a523-gpadc
+ 
+   "#io-channel-cells":
+     const: 1
+@@ -50,8 +54,9 @@ allOf:
+   - if:
+       properties:
+         compatible:
+-          enum:
+-            - allwinner,sun55i-a523-gpadc
++          contains:
++            enum:
++              - allwinner,sun55i-a523-gpadc
+     then:
+       properties:
+         clocks:
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+index f4ad478da..0281aa534 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+@@ -338,6 +338,15 @@ &gmac0 {
+ 	status = "okay";
+ };
+ 
++&gpadc {
++	status = "okay";
++
++	/* Microphone contact of the headset jack, halved by R7011 and R7012 */
++	channel@4 {
++		reg = <4>;
++	};
++};
++
+ &gpu {
+ 	power-supply = <&reg_dcdc4>;
+ 	status = "okay";
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+index c2f4792a0..216f0a9eb 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+@@ -731,6 +731,20 @@ i2c12: i2c@251c000 {
+ 			#size-cells = <0>;
+ 		};
+ 
++		gpadc: adc@2521000 {
++			compatible = "allwinner,sun60i-a733-gpadc",
++				     "allwinner,sun55i-a523-gpadc";
++			reg = <0x02521000 0x400>;
++			clocks = <&ccu CLK_BUS_GPADC0>, <&ccu CLK_GPADC0_24M>;
++			clock-names = "bus", "mod";
++			resets = <&ccu RST_BUS_GPADC0>;
++			interrupts = <GIC_SPI 38 IRQ_TYPE_LEVEL_HIGH>;
++			#io-channel-cells = <1>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
++		};
++
+ 		ths: thermal-sensor@2522000 {
+ 			compatible = "allwinner,sun60i-a733-ths";
+ 			reg = <0x02522000 0x1000>;
+-- 
+2.43.0
+

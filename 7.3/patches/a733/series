@@ -37,3 +37,9 @@
 0037-arm64-dts-allwinner-orange-pi-4-pro-UHS-SD-fast-eMMC.patch
 0038-mmc-sunxi-Support-HS400-on-the-Allwinner-A733.patch
 0039-arm64-dts-allwinner-orange-pi-4-pro-Add-an-HS400-ove.patch
+0040-media-sunxi-vin-Do-not-oops-without-a-negotiated-for.patch
+0041-drm-imagination-Add-a-parameter-to-turn-GPU-timestam.patch
+0042-arm64-dts-allwinner-a733-Add-the-USB0-device-control.patch
+0043-arm64-dts-allwinner-orange-pi-4-pro-Follow-the-schem.patch
+0044-arm64-configs-orangepi4pro-AppArmor-first-options-of.patch
+0045-arm64-dts-allwinner-orange-pi-4-pro-Add-the-GPADC-an.patch

@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 17:37:08 +0000
+Subject: [PATCH] drm/imagination: Add a parameter to turn GPU timestamps off
+
+On 6.18 a module with the timestamp interface was seen without EGL on this
+board on 2026-12-18, and the cause was not found. With timestamps=0 user
+space sees the interface of the unpatched driver, without a rebuild.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/gpu/drm/imagination/pvr_drv.c | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/drivers/gpu/drm/imagination/pvr_drv.c b/drivers/gpu/drm/imagination/pvr_drv.c
+index 563e774c6..144ad6287 100644
+--- a/drivers/gpu/drm/imagination/pvr_drv.c
++++ b/drivers/gpu/drm/imagination/pvr_drv.c
+@@ -1166,6 +1166,14 @@ pvr_ioctl_submit_jobs(struct drm_device *drm_dev, void *raw_args,
+ 	return err;
+ }
+ 
++/*
++ * User space takes a failing CREATE_TIMESTAMP_BO as a driver without GPU
++ * timestamps, so this gives the interface of the unpatched driver back.
++ */
++static bool pvr_timestamps = true;
++module_param_named(timestamps, pvr_timestamps, bool, 0444);
++MODULE_PARM_DESC(timestamps, "Offer GPU timestamp buffers to user space (default: true)");
++
+ /**
+  * pvr_ioctl_create_timestamp_bo() - IOCTL to create a GPU timestamp buffer
+  * @drm_dev: [IN] DRM device.
+@@ -1175,6 +1183,7 @@ pvr_ioctl_submit_jobs(struct drm_device *drm_dev, void *raw_args,
+  *
+  * Return:
+  *  * 0 on success,
++ *  * -%EOPNOTSUPP if timestamps are off (module parameter),
+  *  * -%EINVAL if the slot count is invalid, or
+  *  * Any error from the FW mapping or handle allocation.
+  */
+@@ -1187,6 +1196,9 @@ pvr_ioctl_create_timestamp_bo(struct drm_device *drm_dev, void *raw_args,
+ 	int idx;
+ 	int err;
+ 
++	if (!pvr_timestamps)
++		return -EOPNOTSUPP;
++
+ 	if (!drm_dev_enter(drm_dev, &idx))
+ 		return -EIO;
+ 
+-- 
+2.43.0
+

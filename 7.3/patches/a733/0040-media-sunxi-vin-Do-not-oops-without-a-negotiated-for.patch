@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 17:37:08 +0000
+Subject: [PATCH] media: sunxi: vin: Do not oops without a negotiated format
+
+Streaming from a device that was opened again without setting a format left
+csi->csi_fmt NULL, and the oops in STREAMON takes the whole SoC down. Return
+-EPIPE and switch the parser off again.
+
+Port of the Armbian vendor kernel patch 0007 by Alin Ciciu, tested on an
+Orange Pi Zero 3W.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../media/platform/sunxi/vin/vin-csi/sunxi_csi.c  | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/media/platform/sunxi/vin/vin-csi/sunxi_csi.c b/drivers/media/platform/sunxi/vin/vin-csi/sunxi_csi.c
+index f0afa2aca..019d67d0a 100644
+--- a/drivers/media/platform/sunxi/vin/vin-csi/sunxi_csi.c
++++ b/drivers/media/platform/sunxi/vin/vin-csi/sunxi_csi.c
+@@ -307,6 +307,15 @@ static int __csi_set_fmt_hw(struct csi_dev *csi)
+ 	int i;
+ 	unsigned int overlayer;
+ 
++	/*
++	 * Format propagation did not reach this subdev, for example when the
++	 * device was opened again and streamed without setting a format.
++	 */
++	if (!csi->csi_fmt) {
++		vin_err("csi%d: no active format, not streaming\n", csi->id);
++		return -EPIPE;
++	}
++
+ 	memset(&bt656_header, 0, sizeof(bt656_header));
+ 	memset(&mcsi_if, 0, sizeof(mcsi_if));
+ 
+@@ -519,7 +528,11 @@ static int sunxi_csi_subdev_s_stream(struct v4l2_subdev *sd, int enable)
+ 		csic_prs_enable(csi->id);
+ 		csic_prs_disable(csi->id);
+ 		csic_prs_enable(csi->id);
+-		__csi_set_fmt_hw(csi);
++		if (__csi_set_fmt_hw(csi)) {
++			csic_prs_disable(csi->id);
++			csic_prs_pclk_en(csi->id, 0);
++			return -EPIPE;
++		}
+ 	} else {
+ 		csi->tvin.flag = false;
+ #ifndef SUPPORT_ISP_TDM
+-- 
+2.43.0
+

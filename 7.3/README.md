@@ -3,9 +3,9 @@
 Linux 7.3.11 with everything the board has: the port of this repository's 6.18 kernel, plus the cameras and the MIPI
 display, which 6.18 did not have. For Ubuntu 26.04 through the edk2-a733 firmware.
 
-**Status: nothing in this directory has run on the board yet, and the last eight patches have not been compiled.**
-Patches `0001` to `0026` built without errors (kernel, modules, device tree, overlays, WiFi). Patches `0027` to `0034`
-came after that build. The 6.18 kernel in the parent directory stays the tested one.
+**Status: nothing in this directory has run on the board yet, and the patches from `0027` on have not been compiled.**
+Patches `0001` to `0026` built without errors (kernel, modules, device tree, overlays, WiFi). Of the later ones, only the
+device tree and the overlays went through `dtc` and `fdtoverlay`. The 6.18 kernel in the parent directory stays the tested one.
 
 ```sh
 sudo apt install build-essential gcc-aarch64-linux-gnu flex bison bc libssl-dev libelf-dev device-tree-compiler git
@@ -54,16 +54,38 @@ Everything on the 40-pin header is off in the base DTB, as on the vendor image. 
 | Overlay | Note |
 |---|---|
 | `lcd` | 10.1" MIPI panel, backlight and touch |
-| `cam1` | Uses PB9/PB10, the pins of the debug console: **the serial console is off with this overlay** |
-| `cam2` | |
+| `cam1` | Uses PB9/PB10 (I2C8). The debug console is on PB0/PB1, so both work together |
+| `cam2` | Works together with `cam1` |
 | `emmc` | Only with a working module: a dead one costs about 35 s per boot. HS200 |
 | `emmc-hs400` | On top of `emmc`. Test it on a module that holds nothing you need: if the mode fails, the card is not detected at all |
-| `usb-device` | The USB-C port as a device (adb) instead of a host |
+| `usb-device` | The blue port as a USB 2.0 device (adb) instead of a host. **Connect the cable to the other computer only after this kernel has started:** the port feeds 5 V until then. The black port below shares that 5 V switch and goes off too. The USB-C port is power only |
+
+## Sources of the board device tree
+
+Every pin and supply was checked against the schematic of the board
+([V1.3.2, 2026-01-09](https://github.com/HBConline/orangepi4pro-skill/tree/master/schematics)), the user manual, the
+boot0 of a real board, and the Armbian port of this board (`armbian/build`, `orangepi4pro.csc` and
+`patch/kernel/archive/sun60iw2-opi-vendor`). Points where the sources differ:
+
+| Part | What differs | Used here |
+|---|---|---|
+| Debug console | PB0/PB1 in the schematic and in boot0; PB9/PB10 in the generic `sys_config_orangepi.fex` and in an Armbian U-Boot patch | PB0/PB1 |
+| Audio codec | ES8388 in the schematic; ES8389 answers in the kernel log of the board | ES8389 |
+| RTC chip | HYM8563 in the schematic and registered in the vendor kernel log; there is no battery | No node, the SoC RTC keeps time while powered |
+
+## Kernel command line and user space
+
+The Armbian port sets `clk_ignore_unused swiotlb=65536 coherent_pool=2M` and
+`usb-storage.quirks=0x2537:0x1066:u,0x2537:0x1068:u`. These are not built in: compare them with the GRUB entry of the 6.18
+kernel before the first boot.
+
+`powervr.timestamps=0` hides the GPU timestamps from Mesa. Use it if EGL fails with "failed to create dri2 screen", as
+two builds of the 6.18 module with that interface did on 2026-12-18.
 
 ## To check on the board first
 
 Boot with the 6.18 entry still in GRUB. Then, in this order: boot and NVMe, HDMI, Ethernet, WiFi, GPU, HDMI audio,
-Cedar, NPU, panel, cameras. The camera image processing (exposure, white balance) runs in an Allwinner user space
+speaker and headphones, Cedar, NPU, panel, cameras. The camera image processing (exposure, white balance) runs in an Allwinner user space
 library that is not part of the kernel.
 
 ## Open points
@@ -76,3 +98,6 @@ library that is not part of the kernel.
 | Cache and interconnect (DSU) clock | Scales with the CPUs, ported from `bsp/drivers/dsufreq` of `orangepi-xunlong/linux-orangepi`, branch `orange-pi-6.6-sun60iw2`. Not tested on the board. Disable `CONFIG_ARM_ALLWINNER_SUN60I_DSUFREQ` to go back to 780 MHz |
 | PCIe WAKE# | PD21, from the SoC datasheet and the vendor device tree. The manual of the board does not list it. Not tested on the board |
 | Crypto engine | Written from the user manual and the vendor driver. Run the kernel self-tests on the board before relying on it |
+| GPU timestamps | On 6.18 the interface broke EGL on this board and the cause is unknown. Check that `glxinfo -B` names the PowerVR before anything else |
+| Speaker | The amplifier (AW8735, PB8) is new here; no other kernel for this board switches it. Off by default: `Speaker` in the mixer |
+| Headset button | Its contact is readable as an ADC voltage (channel 4), not as a key |

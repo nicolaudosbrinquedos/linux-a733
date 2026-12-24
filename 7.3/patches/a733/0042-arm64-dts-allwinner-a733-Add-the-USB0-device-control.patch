@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 17:37:09 +0000
+Subject: [PATCH] arm64: dts: allwinner: a733: Add the USB0 device controller
+
+The MUSB of the A733 is the one of the A523. Address, interrupt, clock and
+reset are the ones in the A733 user manual and the vendor device tree.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../bindings/usb/allwinner,sun4i-a10-musb.yaml    |  1 +
+ arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi    | 15 +++++++++++++++
+ 2 files changed, 16 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/usb/allwinner,sun4i-a10-musb.yaml b/Documentation/devicetree/bindings/usb/allwinner,sun4i-a10-musb.yaml
+index 7ffcd236d..33b8721c0 100644
+--- a/Documentation/devicetree/bindings/usb/allwinner,sun4i-a10-musb.yaml
++++ b/Documentation/devicetree/bindings/usb/allwinner,sun4i-a10-musb.yaml
+@@ -26,6 +26,7 @@ properties:
+               - allwinner,sun50i-a100-musb
+               - allwinner,sun50i-h6-musb
+               - allwinner,sun55i-a523-musb
++              - allwinner,sun60i-a733-musb
+           - const: allwinner,sun8i-a33-musb
+       - items:
+           - const: allwinner,sun50i-h616-musb
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+index 7ff84c6b4..c2f4792a0 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+@@ -1034,6 +1034,21 @@ mmc2: mmc@4022000 {
+ 			#size-cells = <0>;
+ 		};
+ 
++		usb_otg: usb@4100000 {
++			compatible = "allwinner,sun60i-a733-musb",
++				     "allwinner,sun8i-a33-musb";
++			reg = <0x04100000 0x400>;
++			interrupts = <GIC_SPI 156 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "mc";
++			clocks = <&ccu CLK_BUS_OTG>;
++			resets = <&ccu RST_BUS_OTG>;
++			extcon = <&usbphy 0>;
++			phys = <&usbphy 0>;
++			phy-names = "usb";
++			power-domains = <&pck600 PD_USB2>;
++			status = "disabled";
++		};
++
+ 		usbphy: phy@4100400 {
+ 			compatible = "allwinner,sun60i-a733-usb-phy",
+ 				     "allwinner,sun20i-d1-usb-phy";
+-- 
+2.43.0
+
