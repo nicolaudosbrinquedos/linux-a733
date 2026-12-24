@@ -1,0 +1,208 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 15:06:39 +0000
+Subject: [PATCH] pinctrl: sunxi: a733: Let the MMC core select the voltage of
+ bank PF
+
+Bank PF carries the SD card slot, and it is the only bank whose IO voltage
+the SoC itself can select (A733 User Manual V1.00, 18.14.4.6): bit 0 of
+GPIO_POW_VAL_SET_CTL (0x70) is 0 for 1.8 V and 1 for 3.3 V, 18.14.6.3.
+
+Expose it as a regulator that the slot uses as its vqmmc supply, so UHS-I
+cards can switch to 1.8 V. The withstand voltage of the bank follows by
+itself, as all banks are in automatic mode. Wait until GPIO_POW_VAL (0x48)
+detects the new voltage, like sunxi_power_auto_switch_pf() of the vendor
+kernel does.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../allwinner,sun55i-a523-pinctrl.yaml        | 28 ++++++
+ drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c   | 91 ++++++++++++++++++-
+ drivers/pinctrl/sunxi/pinctrl-sunxi-dt.c      |  7 +-
+ 3 files changed, 120 insertions(+), 6 deletions(-)
+
+diff --git a/Documentation/devicetree/bindings/pinctrl/allwinner,sun55i-a523-pinctrl.yaml b/Documentation/devicetree/bindings/pinctrl/allwinner,sun55i-a523-pinctrl.yaml
+index d7d0ba32c..24b0074d1 100644
+--- a/Documentation/devicetree/bindings/pinctrl/allwinner,sun55i-a523-pinctrl.yaml
++++ b/Documentation/devicetree/bindings/pinctrl/allwinner,sun55i-a523-pinctrl.yaml
+@@ -65,6 +65,24 @@ properties:
+     minItems: 2
+     maxItems: 11
+ 
++  regulators:
++    type: object
++    additionalProperties: false
++    description:
++      Voltages the pin controller itself can select, only on the A733.
++
++    properties:
++      pf-io:
++        $ref: /schemas/regulator/regulator.yaml#
++        type: object
++        unevaluatedProperties: false
++        description:
++          IO voltage of bank PF, either 1.8 V or 3.3 V. This is the vqmmc
++          supply of an SD card slot on that bank.
++
++        properties:
++          vin-supply: true
++
+ patternProperties:
+   # It's pretty scary, but the basic idea is that:
+   #   - One node name can start with either s- or r- for PRCM nodes,
+@@ -149,6 +167,16 @@ allOf:
+           minItems: 2
+           maxItems: 2
+ 
++  - if:
++      not:
++        properties:
++          compatible:
++            const: allwinner,sun60i-a733-pinctrl
++
++    then:
++      properties:
++        regulators: false
++
+ additionalProperties: false
+ 
+ examples:
+diff --git a/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c b/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c
+index 3d22fbbd1..6f7cba027 100644
+--- a/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c
++++ b/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c
+@@ -5,11 +5,15 @@
+  * Copyright (C) 2025 Arm Ltd.
+  */
+ 
++#include <linux/bits.h>
++#include <linux/delay.h>
++#include <linux/iopoll.h>
+ #include <linux/module.h>
+ #include <linux/platform_device.h>
+ #include <linux/of.h>
+ #include <linux/of_device.h>
+ #include <linux/pinctrl/pinctrl.h>
++#include <linux/regulator/driver.h>
+ 
+ #include "pinctrl-sunxi.h"
+ 
+@@ -26,13 +30,90 @@ static struct sunxi_pinctrl_desc a733_pinctrl_data = {
+ 	.io_bias_cfg_variant = BIAS_VOLTAGE_PIO_POW_AUTO,
+ };
+ 
++/* Detected voltage of the banks. The low bit of the PF field means 1.8 V */
++#define A733_POW_VAL_REG		0x048
++#define A733_POW_VAL_PF_1V8		BIT(10)
++/* Voltage of bank PF, the only one the SoC can select: 0 is 1.8 V, 1 is 3.3 V */
++#define A733_POW_VAL_SET_CTL_REG	0x070
++#define A733_PF_3V3			BIT(0)
++
++static const unsigned int a733_pf_io_voltages[] = { 1800000, 3300000 };
++
++static int a733_pf_io_get_voltage_sel(struct regulator_dev *rdev)
++{
++	struct sunxi_pinctrl *pctl = rdev_get_drvdata(rdev);
++
++	return !!(readl(pctl->membase + A733_POW_VAL_SET_CTL_REG) & A733_PF_3V3);
++}
++
++static int a733_pf_io_set_voltage_sel(struct regulator_dev *rdev,
++				      unsigned int sel)
++{
++	struct sunxi_pinctrl *pctl = rdev_get_drvdata(rdev);
++	u32 reg;
++	int ret;
++
++	writel(sel ? A733_PF_3V3 : 0,
++	       pctl->membase + A733_POW_VAL_SET_CTL_REG);
++
++	/* The withstand voltage of the bank follows what is detected here */
++	ret = readl_poll_timeout(pctl->membase + A733_POW_VAL_REG, reg,
++				 !!(reg & A733_POW_VAL_PF_1V8) == !sel,
++				 100, 10000);
++	if (ret)
++		dev_err(pctl->dev, "bank PF did not reach %u uV\n",
++			a733_pf_io_voltages[sel]);
++	else
++		udelay(10);
++
++	return ret;
++}
++
++static const struct regulator_ops a733_pf_io_ops = {
++	.list_voltage		= regulator_list_voltage_table,
++	.map_voltage		= regulator_map_voltage_ascend,
++	.get_voltage_sel	= a733_pf_io_get_voltage_sel,
++	.set_voltage_sel	= a733_pf_io_set_voltage_sel,
++};
++
++static const struct regulator_desc a733_pf_io_desc = {
++	.name			= "pf-io",
++	.supply_name		= "vin",
++	.of_match		= "pf-io",
++	.regulators_node	= "regulators",
++	.type			= REGULATOR_VOLTAGE,
++	.owner			= THIS_MODULE,
++	.ops			= &a733_pf_io_ops,
++	.volt_table		= a733_pf_io_voltages,
++	.n_voltages		= ARRAY_SIZE(a733_pf_io_voltages),
++};
++
+ static int a733_pinctrl_probe(struct platform_device *pdev)
+ {
+-	return sunxi_pinctrl_dt_table_init(pdev, a733_nr_bank_pins,
+-					   a733_irq_bank_muxes,
+-					   &a733_pinctrl_data,
+-					   SUNXI_PINCTRL_NCAT3_REG_LAYOUT |
+-					   SUNXI_PINCTRL_HAS_SET_CLEAR_REGS);
++	struct device_node *np __free(device_node) =
++		of_get_child_by_name(pdev->dev.of_node, "regulators");
++	struct regulator_config config = {};
++	struct regulator_dev *rdev;
++	int ret;
++
++	ret = sunxi_pinctrl_dt_table_init(pdev, a733_nr_bank_pins,
++					  a733_irq_bank_muxes,
++					  &a733_pinctrl_data,
++					  SUNXI_PINCTRL_NCAT3_REG_LAYOUT |
++					  SUNXI_PINCTRL_HAS_SET_CLEAR_REGS);
++	if (ret || !np)
++		return ret;
++
++	config.dev = &pdev->dev;
++	config.driver_data = platform_get_drvdata(pdev);
++
++	/* The pins work without it, so do not take them down */
++	rdev = devm_regulator_register(&pdev->dev, &a733_pf_io_desc, &config);
++	if (IS_ERR(rdev))
++		dev_err(&pdev->dev, "failed to register the PF regulator: %pe\n",
++			rdev);
++
++	return 0;
+ }
+ 
+ static const struct of_device_id a733_pinctrl_match[] = {
+diff --git a/drivers/pinctrl/sunxi/pinctrl-sunxi-dt.c b/drivers/pinctrl/sunxi/pinctrl-sunxi-dt.c
+index 1e47b80ff..86b0630c7 100644
+--- a/drivers/pinctrl/sunxi/pinctrl-sunxi-dt.c
++++ b/drivers/pinctrl/sunxi/pinctrl-sunxi-dt.c
+@@ -377,8 +377,13 @@ int sunxi_pinctrl_dt_table_init(struct platform_device *pdev,
+ 	 * Now iterate over all groups and add the respective function name
+ 	 * and mux values to each pin listed within.
+ 	 */
+-	for_each_child_of_node(pnode, node)
++	for_each_child_of_node(pnode, node) {
++		/* Not every child is a pin group */
++		if (of_node_name_eq(node, "regulators"))
++			continue;
++
+ 		fill_pin_function(&pdev->dev, node, pins, desc->npins);
++	}
+ 
+ 	/* Clear the temporary storage. */
+ 	for (i = 0; i < desc->npins; i++)
+-- 
+2.43.0
+

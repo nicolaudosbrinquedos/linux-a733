@@ -1,0 +1,378 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 15:06:40 +0000
+Subject: [PATCH] arm64: dts: allwinner: orange-pi-4-pro: UHS SD, fast eMMC and
+ WiFi, DSU, WAKE#
+
+SD: the SoC selects the IO voltage of bank PF, so add the UHS modes and the
+150 MHz of the vendor device tree.
+
+eMMC: the voltage of bank PC is fixed on the board. The vendor kernel log of
+this board identifies the SPI NOR flash on that bank as an XM25QU128C, a
+1.8 V part, so add HS200 and DDR52 at 1.8 V. The driver has no HS400.
+
+WiFi: the vendor kernel log of this board shows the module at SDR104 and
+200 MHz. Use the same mode instead of 50 MHz.
+
+DSU: add its operating points. For the speed bin of this board they match
+the device tree of the running vendor kernel.
+
+PCIe: PD21 is PCIE-WAKEN in the datasheet, next to CLKREQ# (PD20) and
+PERST# (PD22), and the vendor device tree of this board uses it as WAKE#.
+The vendor kernel drives it high as an output. WAKE# is an open drain
+signal of the card, so make it an active low input with a pull-up.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    | 133 ++++++++++++++++++
+ .../sun60i-a733-orangepi-4-pro-emmc.dtso      |  24 +++-
+ .../allwinner/sun60i-a733-orangepi-4-pro.dts  |  53 +++++--
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi |  21 ++-
+ 4 files changed, 210 insertions(+), 21 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
+index 2372d1e35..ed1b60e0e 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
+@@ -311,6 +311,135 @@ opp-2002000000 {
+ 			opp-supported-hw = <0xf4>;
+ 		};
+ 	};
++
++	/*
++	 * The DSU shares the supply of the little cluster and never asks for a
++	 * voltage of its own: the driver only picks points that the voltage of
++	 * the little cluster already allows.
++	 */
++	dsu_opp_table: opp-table-dsu {
++		compatible = "allwinner,sun60i-a733-operating-points";
++		nvmem-cells = <&cpu_speed_grade>;
++
++		opp-312000000 {
++			opp-hz = /bits/ 64 <312000000>;
++			opp-microvolt = <800000>;
++			opp-supported-hw = <0x1ff>;
++		};
++
++		opp-546000000 {
++			opp-hz = /bits/ 64 <546000000>;
++			opp-microvolt = <800000>;
++			opp-supported-hw = <0x1>;
++		};
++
++		opp-598000000 {
++			opp-hz = /bits/ 64 <598000000>;
++			opp-microvolt = <800000>;
++			opp-supported-hw = <0x1fe>;
++		};
++
++		opp-780000000 {
++			opp-hz = /bits/ 64 <780000000>;
++			opp-microvolt = <800000>;
++			opp-supported-hw = <0x1ff>;
++		};
++
++		opp-832000000 {
++			opp-hz = /bits/ 64 <832000000>;
++			opp-microvolt = <800000>;
++			opp-supported-hw = <0x2>;
++		};
++
++		opp-910000000 {
++			opp-hz = /bits/ 64 <910000000>;
++			opp-microvolt-speed0 = <800000>;
++			opp-microvolt-speed1 = <850000>;
++			opp-microvolt-speed2 = <800000>;
++			opp-microvolt-speed3 = <800000>;
++			opp-microvolt-speed4 = <800000>;
++			opp-microvolt-speed5 = <800000>;
++			opp-microvolt-speed6 = <800000>;
++			opp-microvolt-speed7 = <800000>;
++			opp-microvolt-speed8 = <800000>;
++			opp-supported-hw = <0x1ff>;
++		};
++
++		opp-988000000 {
++			opp-hz = /bits/ 64 <988000000>;
++			opp-microvolt-speed1 = <900000>;
++			opp-microvolt-speed2 = <800000>;
++			opp-supported-hw = <0x6>;
++		};
++
++		opp-1066000000 {
++			opp-hz = /bits/ 64 <1066000000>;
++			opp-microvolt-speed0 = <800000>;
++			opp-microvolt-speed1 = <950000>;
++			opp-microvolt-speed2 = <850000>;
++			opp-microvolt-speed3 = <860000>;
++			opp-microvolt-speed4 = <840000>;
++			opp-microvolt-speed5 = <800000>;
++			opp-microvolt-speed6 = <800000>;
++			opp-microvolt-speed7 = <800000>;
++			opp-microvolt-speed8 = <840000>;
++			opp-supported-hw = <0x1ff>;
++		};
++
++		opp-1144000000 {
++			opp-hz = /bits/ 64 <1144000000>;
++			opp-microvolt-speed1 = <1000000>;
++			opp-microvolt-speed2 = <900000>;
++			opp-microvolt-speed4 = <880000>;
++			opp-microvolt-speed5 = <820000>;
++			opp-microvolt-speed6 = <820000>;
++			opp-microvolt-speed7 = <820000>;
++			opp-supported-hw = <0xf6>;
++		};
++
++		opp-1196000000 {
++			opp-hz = /bits/ 64 <1196000000>;
++			opp-microvolt = <900000>;
++			opp-supported-hw = <0x1>;
++		};
++
++		opp-1222000000 {
++			opp-hz = /bits/ 64 <1222000000>;
++			opp-microvolt-speed1 = <1050000>;
++			opp-microvolt-speed2 = <950000>;
++			opp-microvolt-speed4 = <920000>;
++			opp-microvolt-speed5 = <860000>;
++			opp-microvolt-speed6 = <860000>;
++			opp-microvolt-speed7 = <840000>;
++			opp-supported-hw = <0xf6>;
++		};
++
++		opp-1248000000 {
++			opp-hz = /bits/ 64 <1248000000>;
++			opp-microvolt-speed2 = <1000000>;
++			opp-microvolt-speed4 = <960000>;
++			opp-microvolt-speed5 = <900000>;
++			opp-microvolt-speed6 = <900000>;
++			opp-microvolt-speed7 = <860000>;
++			opp-supported-hw = <0xf4>;
++		};
++
++		opp-1274000000 {
++			opp-hz = /bits/ 64 <1274000000>;
++			opp-microvolt-speed2 = <1050000>;
++			opp-microvolt-speed4 = <1000000>;
++			opp-microvolt-speed5 = <950000>;
++			opp-microvolt-speed6 = <950000>;
++			opp-microvolt-speed7 = <900000>;
++			opp-supported-hw = <0xf4>;
++		};
++
++		opp-1352000000 {
++			opp-hz = /bits/ 64 <1352000000>;
++			opp-microvolt = <1000000>;
++			opp-supported-hw = <0x1>;
++		};
++	};
+ };
+ 
+ &cpu0 {
+@@ -344,3 +473,7 @@ &cpu6 {
+ &cpu7 {
+ 	operating-points-v2 = <&cpub_opp_table>;
+ };
++
++&dsufreq {
++	operating-points-v2 = <&dsu_opp_table>;
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-emmc.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-emmc.dtso
+index 23ad71151..47ec77c7c 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-emmc.dtso
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-emmc.dtso
+@@ -10,18 +10,30 @@
+ 	mmc2 = "/soc/mmc@4022000";
+ };
+ 
++&{/} {
++	/*
++	 * Bank PC. The SPI NOR flash on the same bank is an XM25QU128C, which
++	 * is a 1.8 V part. The voltage is fixed on the board.
++	 */
++	reg_vcc_pc: regulator-vcc-pc {
++		compatible = "regulator-fixed";
++		regulator-name = "vcc-pc";
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++		regulator-always-on;
++	};
++};
++
+ &mmc2 {
+ 	bus-width = <8>;
+ 	cap-mmc-hw-reset;
+-	/*
+-	 * High speed (50 MHz) only. The IO voltage of bank PC is not known, and
+-	 * the SPI NOR flash with the firmware is on the same bank. Add the
+-	 * 1.8 V modes and vqmmc-supply once it has been measured.
+-	 */
+-	max-frequency = <50000000>;
++	max-frequency = <200000000>;
++	mmc-ddr-1_8v;
++	mmc-hs200-1_8v;
+ 	no-sd;
+ 	no-sdio;
+ 	non-removable;
+ 	vmmc-supply = <&reg_swout2>;
++	vqmmc-supply = <&reg_vcc_pc>;
+ 	status = "okay";
+ };
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+index 2f77cb1d7..ffd575a33 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+@@ -244,6 +244,12 @@ &de {
+ 	status = "okay";
+ };
+ 
++/* The DSU is on the supply of the little cluster */
++&dsufreq {
++	dsu-supply = <&reg_dcdc5>;
++	status = "okay";
++};
++
+ &ehci0 {
+ 	status = "okay";
+ };
+@@ -381,14 +387,13 @@ &mmc0 {
+ 	/* Unlike the Cubie A7A, PF6 reads high with a card inserted */
+ 	cd-gpios = <&pio 5 6 (GPIO_ACTIVE_HIGH | GPIO_PULL_UP)>; /* PF6 */
+ 	vmmc-supply = <&reg_sd_3v3>;
+-	/*
+-	 * 3.3 V only. UHS modes need the slot IO voltage to switch to 1.8 V,
+-	 * together with the voltage setting of bank PF.
+-	 */
+-	vqmmc-supply = <&reg_sd_3v3>;
+-	max-frequency = <50000000>;
++	/* The SoC itself switches the IO voltage of the slot */
++	vqmmc-supply = <&reg_pf_io>;
++	max-frequency = <150000000>;
+ 	bus-width = <4>;
+-	no-1-8-v;
++	sd-uhs-sdr50;
++	sd-uhs-ddr50;
++	sd-uhs-sdr104;
+ 	no-mmc;
+ 	no-sdio;
+ 	status = "okay";
+@@ -401,8 +406,14 @@ &mmc1 {
+ 	vmmc-supply = <&reg_dcdc1>;
+ 	vqmmc-supply = <&reg_cldo1>;
+ 	mmc-pwrseq = <&wifi_pwrseq>;
+-	max-frequency = <50000000>;
++	/*
++	 * The vendor kernel tunes the module at 200 MHz on this board, and it
++	 * keeps DDR50 off for this chip.
++	 */
++	max-frequency = <200000000>;
+ 	bus-width = <4>;
++	sd-uhs-sdr50;
++	sd-uhs-sdr104;
+ 	non-removable;
+ 	keep-power-in-suspend;
+ 	no-mmc;
+@@ -428,16 +439,20 @@ &ohci1 {
+ 	status = "okay";
+ };
+ 
+-/*
+- * The vendor device tree also has a WAKE# line on PD21. It is not in the
+- * manual of the board and the driver does not use it.
+- */
+ &pcie {
+ 	reset-gpios = <&pio 3 22 GPIO_ACTIVE_LOW>; /* PD22 */
+ 	vpcie3v3-supply = <&reg_pcie_3v3>;
+ 	status = "okay";
+ };
+ 
++/*
++ * PD20, PD21 and PD22 are the CLKREQ#, WAKE# and PERST# pins of the SoC, and
++ * the vendor device tree of this board has WAKE# on PD21.
++ */
++&pcie_port {
++	wake-gpios = <&pio 3 21 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>; /* PD21 */
++};
++
+ &pio {
+ 	/*
+ 	 * Only the banks whose rail is known on this board. PB, PC, PD and PI
+@@ -449,6 +464,19 @@ &pio {
+ 	vcc-pj-supply = <&reg_bldo2>;
+ 	vcc-pk-supply = <&reg_bldo1>;
+ 
++	regulators {
++		/*
++		 * IO voltage of the SD slot. The 1.8 V side comes from cldo5,
++		 * which also feeds the USB 3 and PCIe PHYs and stays on.
++		 */
++		reg_pf_io: pf-io {
++			regulator-name = "vcc-pf-io";
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <3300000>;
++			vin-supply = <&reg_swout2>;
++		};
++	};
++
+ 	/* Pins of the 40 pin header, the camera and the display connectors */
+ 	csi_mclk0_pin: csi-mclk0-pin {
+ 		pins = "PE0";
+@@ -805,6 +833,7 @@ reg_cldo5: cldo5 {
+ 				regulator-always-on;
+ 				regulator-min-microvolt = <1800000>;
+ 				regulator-max-microvolt = <1800000>;
++				/* Also the 1.8 V side of bank PF */
+ 				regulator-name = "vcc-serdes";
+ 			};
+ 		};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+index 4152d834d..aa48b1cac 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+@@ -134,6 +134,12 @@ de: display-engine {
+ 		status = "disabled";
+ 	};
+ 
++	dsufreq: dsu-frequency {
++		compatible = "allwinner,sun60i-a733-dsufreq";
++		clocks = <&cpu_ccu CLK_CPU_DSU>;
++		status = "disabled";
++	};
++
+ 	osc26M: osc26M-clk {
+ 		#clock-cells = <0>;
+ 		compatible = "fixed-clock";
+@@ -1254,6 +1260,15 @@ pcie: pcie@6000000 {
+ 			dma-ranges = <0x02000000 0 0x40000000 0x40000000 0 0xc0000000>;
+ 			status = "disabled";
+ 
++			pcie_port: pcie@0 {
++				device_type = "pci";
++				reg = <0x0 0x0 0x0 0x0 0x0>;
++				bus-range = <0x01 0xff>;
++				#address-cells = <3>;
++				#size-cells = <2>;
++				ranges;
++			};
++
+ 			pcie_intc: legacy-interrupt-controller {
+ 				interrupt-controller;
+ 				#address-cells = <0>;
+@@ -1754,9 +1769,9 @@ cpu_ccu: clock-controller@8870000 {
+ 			clock-names = "hosc", "pll-periph0-2x", "pll-periph0-600m";
+ 			#clock-cells = <1>;
+ 			/*
+-			 * The DSU shares the little cluster supply and has no
+-			 * DVFS yet, so keep it at a rate every speed bin runs
+-			 * at the lowest voltage of that supply.
++			 * The DSU shares the little cluster supply. Start it at
++			 * a rate every speed bin runs at the lowest voltage of
++			 * that supply, until dsufreq takes over.
+ 			 */
+ 			assigned-clocks = <&cpu_ccu CLK_CPU_DSU>;
+ 			assigned-clock-rates = <780000000>;
+-- 
+2.43.0
+

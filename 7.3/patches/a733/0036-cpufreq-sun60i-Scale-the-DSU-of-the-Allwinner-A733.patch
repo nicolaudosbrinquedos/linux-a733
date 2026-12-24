@@ -1,0 +1,590 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 15:06:40 +0000
+Subject: [PATCH] cpufreq: sun60i: Scale the DSU of the Allwinner A733
+
+The DSU holds the L3 cache and has a clock of its own, which stayed at
+780 MHz. Scale it with the policy of the vendor driver,
+bsp/drivers/dsufreq/sunxi-dsufreq.c of the Orange Pi 6.6 kernel (branch
+orange-pi-6.6-sun60iw2): three quarters of the fastest CPU clock, held to
+the operating points that the voltage of the little cluster allows. The two
+share a supply, and the DSU never raises it.
+
+The vendor driver hooks into a patched cpufreq-dt. Use the transition
+notifiers instead: slow down before a transition, speed up after it. The
+limit is also checked against the voltage the supply really has, so a
+failed transition is safe.
+
+The debug knob of the vendor driver that slows the cluster down
+automatically (C0_CTRL_REG0) is not ported, it is off by default there.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../allwinner,sun60i-a733-dsufreq.yaml        |  47 +++
+ drivers/cpufreq/Kconfig.arm                   |  11 +
+ drivers/cpufreq/Makefile                      |   1 +
+ drivers/cpufreq/sun50i-cpufreq-nvmem.c        |  42 +--
+ drivers/cpufreq/sun60i-a733-dsufreq.c         | 346 ++++++++++++++++++
+ drivers/cpufreq/sun60i-a733-speedbin.h        |  48 +++
+ 6 files changed, 455 insertions(+), 40 deletions(-)
+ create mode 100644 Documentation/devicetree/bindings/cpufreq/allwinner,sun60i-a733-dsufreq.yaml
+ create mode 100644 drivers/cpufreq/sun60i-a733-dsufreq.c
+ create mode 100644 drivers/cpufreq/sun60i-a733-speedbin.h
+
+diff --git a/Documentation/devicetree/bindings/cpufreq/allwinner,sun60i-a733-dsufreq.yaml b/Documentation/devicetree/bindings/cpufreq/allwinner,sun60i-a733-dsufreq.yaml
+new file mode 100644
+index 000000000..9c9eece70
+--- /dev/null
++++ b/Documentation/devicetree/bindings/cpufreq/allwinner,sun60i-a733-dsufreq.yaml
+@@ -0,0 +1,47 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/cpufreq/allwinner,sun60i-a733-dsufreq.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Allwinner A733 DSU frequency scaling
++
++maintainers:
++  - Chen-Yu Tsai <wens@csie.org>
++  - Maxime Ripard <mripard@kernel.org>
++
++description:
++  The DSU of the CPU cluster holds the L3 cache. It has a clock of its own, but
++  shares its supply with the Cortex-A55 cores, so its operating points are
++  limited by the voltage these cores run at.
++
++properties:
++  compatible:
++    const: allwinner,sun60i-a733-dsufreq
++
++  clocks:
++    maxItems: 1
++
++  dsu-supply:
++    description: Supply shared with the Cortex-A55 cores.
++
++  operating-points-v2: true
++
++required:
++  - compatible
++  - clocks
++  - dsu-supply
++  - operating-points-v2
++
++additionalProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/clock/sun60i-a733-cpu-ccu.h>
++
++    dsu-frequency {
++        compatible = "allwinner,sun60i-a733-dsufreq";
++        clocks = <&cpu_ccu CLK_CPU_DSU>;
++        dsu-supply = <&reg_dcdc5>;
++        operating-points-v2 = <&dsu_opp_table>;
++    };
+diff --git a/drivers/cpufreq/Kconfig.arm b/drivers/cpufreq/Kconfig.arm
+index a441668f9..f8613212b 100644
+--- a/drivers/cpufreq/Kconfig.arm
++++ b/drivers/cpufreq/Kconfig.arm
+@@ -15,6 +15,17 @@ config ARM_ALLWINNER_SUN50I_CPUFREQ_NVMEM
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called sun50i-cpufreq-nvmem.
+ 
++config ARM_ALLWINNER_SUN60I_DSUFREQ
++	tristate "Allwinner A733 DSU frequency scaling"
++	depends on ARM_ALLWINNER_SUN50I_CPUFREQ_NVMEM && CPUFREQ_DT
++	default ARCH_SUNXI
++	help
++	  This scales the clock of the DSU, which holds the L3 cache of the
++	  Allwinner A733, together with the clocks of the CPUs.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called sun60i-a733-dsufreq.
++
+ config ARM_AIROHA_SOC_CPUFREQ
+ 	tristate "Airoha EN7581 SoC CPUFreq support"
+ 	depends on ARCH_AIROHA || COMPILE_TEST
+diff --git a/drivers/cpufreq/Makefile b/drivers/cpufreq/Makefile
+index 6c7a39b7f..9e1516ae8 100644
+--- a/drivers/cpufreq/Makefile
++++ b/drivers/cpufreq/Makefile
+@@ -80,6 +80,7 @@ obj-$(CONFIG_ARM_SCPI_CPUFREQ)		+= scpi-cpufreq.o
+ obj-$(CONFIG_ARM_SPEAR_CPUFREQ)		+= spear-cpufreq.o
+ obj-$(CONFIG_ARM_STI_CPUFREQ)		+= sti-cpufreq.o
+ obj-$(CONFIG_ARM_ALLWINNER_SUN50I_CPUFREQ_NVMEM) += sun50i-cpufreq-nvmem.o
++obj-$(CONFIG_ARM_ALLWINNER_SUN60I_DSUFREQ) += sun60i-a733-dsufreq.o
+ obj-$(CONFIG_ARM_TEGRA20_CPUFREQ)	+= tegra20-cpufreq.o
+ obj-$(CONFIG_ARM_TEGRA124_CPUFREQ)	+= tegra124-cpufreq.o
+ obj-$(CONFIG_ARM_TEGRA186_CPUFREQ)	+= tegra186-cpufreq.o
+diff --git a/drivers/cpufreq/sun50i-cpufreq-nvmem.c b/drivers/cpufreq/sun50i-cpufreq-nvmem.c
+index 16c9a7d88..dd383440f 100644
+--- a/drivers/cpufreq/sun50i-cpufreq-nvmem.c
++++ b/drivers/cpufreq/sun50i-cpufreq-nvmem.c
+@@ -19,6 +19,8 @@
+ #include <linux/pm_opp.h>
+ #include <linux/slab.h>
+ 
++#include "sun60i-a733-speedbin.h"
++
+ #define NVMEM_MASK	0x7
+ #define NVMEM_SHIFT	5
+ 
+@@ -124,46 +126,6 @@ static u32 sun50i_h616_efuse_xlate(u32 speedbin)
+ 	return value;
+ }
+ 
+-/*
+- * The A733 carries a DVFS code in bits 8-15 of its efuse word, with a copy in
+- * bits 16-23 that is used when the first one is blank. The vendor kernel maps
+- * the codes to nine voltage tables; codes 0x11 and 0x12 have no table of their
+- * own there and share the one of 0x01 and 0x02 respectively.
+- */
+-static u32 sun60i_a733_efuse_xlate(u32 speedbin)
+-{
+-	u32 code = (speedbin >> 8) & 0xff;
+-
+-	if (!code)
+-		code = (speedbin >> 16) & 0xff;
+-
+-	switch (code) {
+-	case 0x00:
+-		return 0;
+-	case 0x01:
+-	case 0x11:
+-		return 1;
+-	case 0x02:
+-	case 0x12:
+-		return 2;
+-	case 0x03:
+-		return 3;
+-	case 0x04:
+-		return 4;
+-	case 0x14:
+-		return 5;
+-	case 0x05:
+-		return 6;
+-	case 0x15:
+-		return 7;
+-	case 0x06:
+-		return 8;
+-	default:
+-		pr_warn("unknown DVFS code 0x%x, using table 0\n", code);
+-		return 0;
+-	}
+-}
+-
+ static struct sunxi_cpufreq_data sun50i_h6_cpufreq_data = {
+ 	.efuse_xlate = sun50i_h6_efuse_xlate,
+ };
+diff --git a/drivers/cpufreq/sun60i-a733-dsufreq.c b/drivers/cpufreq/sun60i-a733-dsufreq.c
+new file mode 100644
+index 000000000..27522ad98
+--- /dev/null
++++ b/drivers/cpufreq/sun60i-a733-dsufreq.c
+@@ -0,0 +1,346 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Frequency scaling of the DSU (L3 cache and interconnect of the CPU cluster)
++ * of the Allwinner A733
++ *
++ * The policy is the one of the vendor driver, which is
++ * Copyright (C) 2023 panzhijian@allwinnertech.com: the DSU runs at three
++ * quarters of the fastest CPU clock. It shares its supply with the little
++ * cluster and never asks for a voltage of its own, so it is also held to the
++ * fastest operating point that the voltage of the little cluster allows.
++ */
++
++#include <linux/clk.h>
++#include <linux/cleanup.h>
++#include <linux/cpu.h>
++#include <linux/cpufreq.h>
++#include <linux/math.h>
++#include <linux/minmax.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/nvmem-consumer.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/pm_opp.h>
++#include <linux/regulator/consumer.h>
++#include <linux/slab.h>
++#include <linux/string.h>
++#include <linux/units.h>
++
++#include "sun60i-a733-speedbin.h"
++
++enum { LITTLE, BIG, NUM_CLUSTERS };
++
++struct sun60i_dsu_point {
++	unsigned long	rate;
++	unsigned long	uV;
++};
++
++struct sun60i_dsu {
++	struct device		*dev;
++	struct clk		*clk;
++	struct regulator	*supply;
++	struct device		*little;
++	struct notifier_block	nb;
++
++	/* Protects everything below, the two clusters scale independently */
++	struct mutex		lock;
++	unsigned int		khz[NUM_CLUSTERS];
++	unsigned long		limit_uV;
++	unsigned long		rate;
++
++	unsigned int		num_points;
++	struct sun60i_dsu_point	points[] __counted_by(num_points);
++};
++
++/* The voltage cpufreq gives the little cluster at this frequency */
++static unsigned long sun60i_dsu_little_uV(struct sun60i_dsu *dsu,
++					  unsigned int khz)
++{
++	unsigned long freq = khz * HZ_PER_KHZ;
++	struct dev_pm_opp *opp;
++	unsigned long uV;
++
++	opp = dev_pm_opp_find_freq_ceil(dsu->little, &freq);
++	if (IS_ERR(opp))
++		return 0;
++
++	uV = dev_pm_opp_get_voltage(opp);
++	dev_pm_opp_put(opp);
++
++	return uV;
++}
++
++static unsigned long sun60i_dsu_target(struct sun60i_dsu *dsu,
++				       unsigned int little, unsigned int big)
++{
++	unsigned long rate = mult_frac(max(little, big) * HZ_PER_KHZ, 3, 4);
++	unsigned long max = dsu->points[0].rate;
++	unsigned int i;
++
++	for (i = 1; i < dsu->num_points; i++)
++		if (dsu->points[i].uV <= dsu->limit_uV)
++			max = dsu->points[i].rate;
++
++	return clamp(rate, dsu->points[0].rate, max);
++}
++
++static void sun60i_dsu_set_rate(struct sun60i_dsu *dsu, unsigned long rate)
++{
++	int ret;
++
++	if (rate == dsu->rate)
++		return;
++
++	ret = clk_set_rate(dsu->clk, rate);
++	if (ret)
++		dev_err_ratelimited(dsu->dev, "failed to set %lu Hz: %d\n",
++				    rate, ret);
++	else
++		dsu->rate = rate;
++}
++
++/* The supply is at the voltage of the new frequency, unless that failed */
++static void sun60i_dsu_update_limit(struct sun60i_dsu *dsu)
++{
++	int uV = regulator_get_voltage(dsu->supply);
++
++	dsu->limit_uV = min(sun60i_dsu_little_uV(dsu, dsu->khz[LITTLE]),
++			    (unsigned long)max(uV, 0));
++}
++
++static int sun60i_dsu_notify(struct notifier_block *nb, unsigned long event,
++			     void *data)
++{
++	struct sun60i_dsu *dsu = container_of(nb, struct sun60i_dsu, nb);
++	struct cpufreq_freqs *freqs = data;
++	unsigned int khz[NUM_CLUSTERS];
++	unsigned long rate;
++	int cluster;
++
++	cluster = cpumask_test_cpu(dsu->little->id,
++				   freqs->policy->related_cpus) ? LITTLE : BIG;
++
++	guard(mutex)(&dsu->lock);
++
++	switch (event) {
++	case CPUFREQ_PRECHANGE:
++		/* Slow down before the voltage may drop, never speed up */
++		if (cluster == LITTLE)
++			dsu->limit_uV = min(dsu->limit_uV,
++					    sun60i_dsu_little_uV(dsu, freqs->new));
++
++		memcpy(khz, dsu->khz, sizeof(khz));
++		khz[cluster] = freqs->new;
++		rate = sun60i_dsu_target(dsu, khz[LITTLE], khz[BIG]);
++		sun60i_dsu_set_rate(dsu, min(rate, dsu->rate));
++		break;
++	case CPUFREQ_POSTCHANGE:
++		dsu->khz[cluster] = freqs->new;
++		if (cluster == LITTLE)
++			sun60i_dsu_update_limit(dsu);
++
++		sun60i_dsu_set_rate(dsu, sun60i_dsu_target(dsu, dsu->khz[LITTLE],
++							   dsu->khz[BIG]));
++		break;
++	}
++
++	return NOTIFY_OK;
++}
++
++static int sun60i_dsu_speed_bin(struct device *dev)
++{
++	struct device_node *np __free(device_node) =
++		dev_pm_opp_of_get_opp_desc_node(dev);
++	struct nvmem_cell *cell;
++	__le32 speedbin = 0;
++	size_t len;
++	void *buf;
++
++	if (!np)
++		return -ENOENT;
++
++	cell = of_nvmem_cell_get(np, NULL);
++	if (IS_ERR(cell))
++		return PTR_ERR(cell);
++
++	buf = nvmem_cell_read(cell, &len);
++	nvmem_cell_put(cell);
++	if (IS_ERR(buf))
++		return PTR_ERR(buf);
++
++	memcpy(&speedbin, buf, min(len, sizeof(speedbin)));
++	kfree(buf);
++
++	return sun60i_a733_efuse_xlate(le32_to_cpu(speedbin));
++}
++
++static int sun60i_dsu_add_opps(struct device *dev)
++{
++	struct dev_pm_opp_config config = {};
++	unsigned int supported_hw;
++	char name[] = "speedXX";
++	int speed, ret;
++
++	speed = sun60i_dsu_speed_bin(dev);
++	if (speed < 0)
++		return speed;
++
++	snprintf(name, sizeof(name), "speed%d", speed);
++	supported_hw = BIT(speed);
++	config.prop_name = name;
++	config.supported_hw = &supported_hw;
++	config.supported_hw_count = 1;
++
++	ret = devm_pm_opp_set_config(dev, &config);
++	if (ret)
++		return ret;
++
++	ret = devm_pm_opp_of_add_table(dev);
++	if (ret)
++		return ret;
++
++	ret = dev_pm_opp_get_opp_count(dev);
++
++	return ret ?: -ENODATA;
++}
++
++/*
++ * Take over the state cpufreq is in. A policy in the middle of a transition is
++ * left out: its last notification brings the new state, or already did. No
++ * transition can start while the lock is held, the first notification would
++ * wait for it.
++ */
++static void sun60i_dsu_sync(struct sun60i_dsu *dsu)
++{
++	unsigned int cpu;
++
++	guard(mutex)(&dsu->lock);
++
++	for_each_possible_cpu(cpu) {
++		struct cpufreq_policy *policy __free(put_cpufreq_policy) =
++			cpufreq_cpu_get(cpu);
++
++		if (!policy || READ_ONCE(policy->transition_ongoing))
++			continue;
++
++		if (cpumask_test_cpu(dsu->little->id, policy->related_cpus)) {
++			dsu->khz[LITTLE] = policy->cur;
++			sun60i_dsu_update_limit(dsu);
++		} else {
++			dsu->khz[BIG] = policy->cur;
++		}
++	}
++
++	sun60i_dsu_set_rate(dsu, sun60i_dsu_target(dsu, dsu->khz[LITTLE],
++						   dsu->khz[BIG]));
++}
++
++static int sun60i_dsu_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	unsigned long freq = 0;
++	struct sun60i_dsu *dsu;
++	struct device *little = NULL;
++	int i, count, ret;
++
++	/* cpufreq creates the policies late, and all of them are needed */
++	for_each_possible_cpu(i) {
++		struct cpufreq_policy *policy __free(put_cpufreq_policy) =
++			cpufreq_cpu_get(i);
++		struct device *cpu_dev = get_cpu_device(i);
++
++		if (!policy || !cpu_dev)
++			return dev_err_probe(dev, -EPROBE_DEFER,
++					     "no cpufreq policy for CPU%d\n", i);
++
++		if (!little && of_device_is_compatible(cpu_dev->of_node,
++						       "arm,cortex-a55"))
++			little = cpu_dev;
++	}
++
++	if (!little)
++		return dev_err_probe(dev, -ENODEV, "no little cluster\n");
++
++	count = sun60i_dsu_add_opps(dev);
++	if (count < 0)
++		return dev_err_probe(dev, count, "failed to add the OPPs\n");
++
++	dsu = devm_kzalloc(dev, struct_size(dsu, points, count), GFP_KERNEL);
++	if (!dsu)
++		return -ENOMEM;
++
++	dsu->num_points = count;
++	dsu->dev = dev;
++	dsu->little = little;
++	mutex_init(&dsu->lock);
++	platform_set_drvdata(pdev, dsu);
++
++	for (i = 0; i < count; i++, freq++) {
++		struct dev_pm_opp *opp = dev_pm_opp_find_freq_ceil(dev, &freq);
++
++		if (IS_ERR(opp))
++			return PTR_ERR(opp);
++
++		dsu->points[i].rate = freq;
++		dsu->points[i].uV = dev_pm_opp_get_voltage(opp);
++		dev_pm_opp_put(opp);
++	}
++
++	dsu->clk = devm_clk_get(dev, NULL);
++	if (IS_ERR(dsu->clk))
++		return dev_err_probe(dev, PTR_ERR(dsu->clk),
++				     "failed to get the clock\n");
++
++	/* Only read, so that it never holds back the little cluster */
++	dsu->supply = devm_regulator_get(dev, "dsu");
++	if (IS_ERR(dsu->supply))
++		return dev_err_probe(dev, PTR_ERR(dsu->supply),
++				     "failed to get the supply\n");
++
++	/* Assume the lowest voltage until the state of cpufreq is known */
++	dsu->limit_uV = dsu->points[0].uV;
++	dsu->rate = clk_get_rate(dsu->clk);
++
++	dsu->nb.notifier_call = sun60i_dsu_notify;
++	ret = cpufreq_register_notifier(&dsu->nb, CPUFREQ_TRANSITION_NOTIFIER);
++	if (ret)
++		return dev_err_probe(dev, ret,
++				     "failed to register the notifier\n");
++
++	sun60i_dsu_sync(dsu);
++
++	return 0;
++}
++
++static void sun60i_dsu_remove(struct platform_device *pdev)
++{
++	struct sun60i_dsu *dsu = platform_get_drvdata(pdev);
++
++	cpufreq_unregister_notifier(&dsu->nb, CPUFREQ_TRANSITION_NOTIFIER);
++
++	/* Leave a rate that every voltage of the supply allows */
++	guard(mutex)(&dsu->lock);
++	dsu->limit_uV = dsu->points[0].uV;
++	sun60i_dsu_set_rate(dsu, sun60i_dsu_target(dsu, dsu->khz[LITTLE],
++						   dsu->khz[BIG]));
++}
++
++static const struct of_device_id sun60i_dsu_of_match[] = {
++	{ .compatible = "allwinner,sun60i-a733-dsufreq" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, sun60i_dsu_of_match);
++
++static struct platform_driver sun60i_dsu_driver = {
++	.probe	= sun60i_dsu_probe,
++	.remove	= sun60i_dsu_remove,
++	.driver	= {
++		.name		= "sun60i-a733-dsufreq",
++		.of_match_table	= sun60i_dsu_of_match,
++	},
++};
++module_platform_driver(sun60i_dsu_driver);
++
++MODULE_DESCRIPTION("Allwinner A733 DSU frequency scaling");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/cpufreq/sun60i-a733-speedbin.h b/drivers/cpufreq/sun60i-a733-speedbin.h
+new file mode 100644
+index 000000000..bc2270c20
+--- /dev/null
++++ b/drivers/cpufreq/sun60i-a733-speedbin.h
+@@ -0,0 +1,48 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef __SUN60I_A733_SPEEDBIN_H
++#define __SUN60I_A733_SPEEDBIN_H
++
++#include <linux/printk.h>
++#include <linux/types.h>
++
++/*
++ * The A733 carries a DVFS code in bits 8-15 of its efuse word, with a copy in
++ * bits 16-23 that is used when the first one is blank. The vendor kernel maps
++ * the codes to nine voltage tables; codes 0x11 and 0x12 have no table of their
++ * own there and share the one of 0x01 and 0x02 respectively.
++ */
++static inline u32 sun60i_a733_efuse_xlate(u32 speedbin)
++{
++	u32 code = (speedbin >> 8) & 0xff;
++
++	if (!code)
++		code = (speedbin >> 16) & 0xff;
++
++	switch (code) {
++	case 0x00:
++		return 0;
++	case 0x01:
++	case 0x11:
++		return 1;
++	case 0x02:
++	case 0x12:
++		return 2;
++	case 0x03:
++		return 3;
++	case 0x04:
++		return 4;
++	case 0x14:
++		return 5;
++	case 0x05:
++		return 6;
++	case 0x15:
++		return 7;
++	case 0x06:
++		return 8;
++	default:
++		pr_warn("unknown DVFS code 0x%x, using table 0\n", code);
++		return 0;
++	}
++}
++
++#endif
+-- 
+2.43.0
+

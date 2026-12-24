@@ -69,8 +69,9 @@ library that is not part of the kernel.
 
 | Point | What is missing |
 |---|---|
-| eMMC module | Runs at 50 MHz. The faster modes need the IO voltage of bank PC, which has to be measured: the SPI NOR flash with the firmware is on the same bank |
-| SD card | 3.3 V, 50 MHz. UHS modes need the slot IO voltage to switch to 1.8 V. In this device tree cldo5 also feeds the USB3 and PCIe PHY, so it cannot be the switched rail |
-| Cache and interconnect (DSU) clock | Fixed at 780 MHz. The vendor kernel scales it, but the source of that driver (`allwinner,dsufreq`) is not in the BSP release used here |
-| PCIe WAKE# | The vendor device tree has it on PD21, the manual of the board does not list it. Not described here |
+| SD card | UHS modes up to SDR104 at 150 MHz are described. The SoC switches the IO voltage of bank PF (user manual 18.14.6.3). Not tested on the board |
+| eMMC module | HS200 at 1.8 V is described: the SPI NOR flash on the same bank is a 1.8 V part (XM25QU128C, vendor kernel log of this board). Before using the overlay, read `0x02000048`: bits 5:4 must be `00` (1.8 V). HS400 is not supported by the mainline driver for any Allwinner SoC |
+| WiFi | SDR104 at 200 MHz, as the vendor kernel log of this board shows. Not tested with 7.3 |
+| Cache and interconnect (DSU) clock | Scales with the CPUs, ported from `bsp/drivers/dsufreq` of `orangepi-xunlong/linux-orangepi`, branch `orange-pi-6.6-sun60iw2`. Not tested on the board. Disable `CONFIG_ARM_ALLWINNER_SUN60I_DSUFREQ` to go back to 780 MHz |
+| PCIe WAKE# | PD21, from the SoC datasheet and the vendor device tree. The manual of the board does not list it. Not tested on the board |
 | Crypto engine | Written from the user manual and the vendor driver. Run the kernel self-tests on the board before relying on it |
