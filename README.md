@@ -66,7 +66,8 @@ Output: `work/out/arch/arm64/boot/Image`, the board DTB, and the modules in `wor
 - **SD card detect (PF6) is active high**: with a card inserted the pin reads 1 (Radxa's Cubie: active low).
   The first boot waited forever for its root filesystem until this was fixed.
 - **USB VBUS**: usb0 has no switch (always 5 V); usb1 is switched by **PB7, active low**; the on-board USB hub is
-  powered by **PB8** (high = on).
+  powered by **PB8** (high = on). The schematic V1.3.2 disagrees: there PB8 enables the speaker amplifier and the hub has
+  no switch. `7.3/README.md` has the test that settles it.
 
 ### Known issues
 

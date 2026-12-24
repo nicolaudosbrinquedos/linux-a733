@@ -69,9 +69,17 @@ boot0 of a real board, and the Armbian port of this board (`armbian/build`, `ora
 
 | Part | What differs | Used here |
 |---|---|---|
-| Debug console | PB0/PB1 in the schematic and in boot0; PB9/PB10 in the generic `sys_config_orangepi.fex` and in an Armbian U-Boot patch | PB0/PB1 |
+| Debug console | See below | PB0/PB1, function 3 |
+| PB8 | Speaker amplifier (`SPK_CTL`) in the schematic; hub power in the 6.18 README and in the vendor init script, which drives it high | Speaker amplifier, see the first boot test |
 | Audio codec | ES8388 in the schematic; ES8389 answers in the kernel log of the board | ES8389 |
 | RTC chip | HYM8563 in the schematic and registered in the vendor kernel log; there is no battery | No node, the SoC RTC keeps time while powered |
+
+**Console.** The boot0 of the 4 Pro, SPI and SD, holds `PB0` function 3 and `PB1` function 3 in its header (offset
+`0xbc`). The SPI file is a dump of the first 237568 bytes of `/dev/mtd0` of the real board (sha256 `7f0babc2...c07`), which
+is what starts it; the EDK2 installer leaves boot0 alone. It is byte for byte the file Armbian ships for the 4 Pro. The
+SoC manual lists function 3 of PB0 as UART0-TX, and the schematic agrees. PB9/PB10 function 2 is in the boot0 of the Cubie
+A7Z, the Zero 3W, the Zero 4 and the Sige6, and in the generic `sys_config_orangepi.fex`. The Armbian U-Boot patch `0032`
+started from PB0/PB1 with function 2, which is UART2: a wrong function, not wrong pins.
 
 ## Kernel command line and user space
 
@@ -83,6 +91,22 @@ kernel before the first boot.
 two builds of the 6.18 module with that interface did on 2026-12-18.
 
 ## To check on the board first
+
+**Before installing, on the running 6.18: does the USB hub need PB8?** Plug a keyboard into one of the two USB 2.0 ports
+that sit together, open a session over SSH and run:
+
+```sh
+echo 0 | sudo tee /sys/class/gpio/gpio40/value    # PB8 low, as 7.3 leaves it
+lsusb                                             # the hub is 1a40:0101; try the keyboard
+echo 1 | sudo tee /sys/class/gpio/gpio40/value    # back
+```
+
+Expected: nothing changes. The schematic powers the hub from 3.3 V without a GPIO, and the Trixie log of this board shows
+the hub found by a kernel whose device tree does not use PB8. If the hub does drop out, do not install: remove
+`speaker_amp`, its `aux-devs`, widgets and routes from the board DTS, and add
+`enable-active-high; gpio = <&pio 1 8 GPIO_ACTIVE_HIGH>;` to the hub supply (`vcc5v-usb20`). If `gpio40` is not there,
+the 6.18 device tree holds the pin: check `/sys/kernel/debug/gpio` first. On 7.3, disable `a733-board-init.service`: it drives the same pin.
+
 
 Boot with the 6.18 entry still in GRUB. Then, in this order: boot and NVMe, HDMI, Ethernet, WiFi, GPU, HDMI audio,
 speaker and headphones, Cedar, NPU, panel, cameras. The camera image processing (exposure, white balance) runs in an Allwinner user space
@@ -99,5 +123,5 @@ library that is not part of the kernel.
 | PCIe WAKE# | PD21, from the SoC datasheet and the vendor device tree. The manual of the board does not list it. Not tested on the board |
 | Crypto engine | Written from the user manual and the vendor driver. Run the kernel self-tests on the board before relying on it |
 | GPU timestamps | On 6.18 the interface broke EGL on this board and the cause is unknown. Check that `glxinfo -B` names the PowerVR before anything else |
-| Speaker | The amplifier (AW8735, PB8) is new here; no other kernel for this board switches it. Off by default: `Speaker` in the mixer |
+| Speaker | The amplifier (AW8735, PB8) is new here as an amplifier. Off by default: `Speaker` in the mixer |
 | Headset button | Its contact is readable as an ADC voltage (channel 4), not as a key |
