@@ -1,0 +1,119 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 14:41:12 +0000
+Subject: [PATCH] arm64: dts: orangepi-4-pro: Answer the audit of the device
+ tree
+
+Power the analog codec from bldo4, which the firmware leaves switched off.
+Keep the eMMC module at high speed until the IO voltage of bank PC has been
+measured, since the SPI NOR flash is on the same bank. Name the shared rails
+after all their consumers.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../sun60i-a733-orangepi-4-pro-emmc.dtso      | 11 ++++----
+ .../allwinner/sun60i-a733-orangepi-4-pro.dts  | 27 +++++++++++++++++--
+ 2 files changed, 31 insertions(+), 7 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-emmc.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-emmc.dtso
+index cfff22dae..23ad71151 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-emmc.dtso
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-emmc.dtso
+@@ -13,14 +13,15 @@
+ &mmc2 {
+ 	bus-width = <8>;
+ 	cap-mmc-hw-reset;
+-	max-frequency = <200000000>;
+-	mmc-ddr-1_8v;
+-	mmc-hs200-1_8v;
+-	mmc-hs400-1_8v;
++	/*
++	 * High speed (50 MHz) only. The IO voltage of bank PC is not known, and
++	 * the SPI NOR flash with the firmware is on the same bank. Add the
++	 * 1.8 V modes and vqmmc-supply once it has been measured.
++	 */
++	max-frequency = <50000000>;
+ 	no-sd;
+ 	no-sdio;
+ 	non-removable;
+ 	vmmc-supply = <&reg_swout2>;
+-	vqmmc-supply = <&reg_cldo5>;
+ 	status = "okay";
+ };
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+index c9d6e5934..2f77cb1d7 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+@@ -321,6 +321,8 @@ &i2c7 {
+ 	es8389: audio-codec@10 {
+ 		compatible = "everest,es8389";
+ 		reg = <0x10>;
++		vdda-supply = <&reg_bldo4>;
++		vddd-supply = <&reg_bldo4>;
+ 		#sound-dai-cells = <0>;
+ 	};
+ };
+@@ -379,6 +381,10 @@ &mmc0 {
+ 	/* Unlike the Cubie A7A, PF6 reads high with a card inserted */
+ 	cd-gpios = <&pio 5 6 (GPIO_ACTIVE_HIGH | GPIO_PULL_UP)>; /* PF6 */
+ 	vmmc-supply = <&reg_sd_3v3>;
++	/*
++	 * 3.3 V only. UHS modes need the slot IO voltage to switch to 1.8 V,
++	 * together with the voltage setting of bank PF.
++	 */
+ 	vqmmc-supply = <&reg_sd_3v3>;
+ 	max-frequency = <50000000>;
+ 	bus-width = <4>;
+@@ -422,6 +428,10 @@ &ohci1 {
+ 	status = "okay";
+ };
+ 
++/*
++ * The vendor device tree also has a WAKE# line on PD21. It is not in the
++ * manual of the board and the driver does not use it.
++ */
+ &pcie {
+ 	reset-gpios = <&pio 3 22 GPIO_ACTIVE_LOW>; /* PD22 */
+ 	vpcie3v3-supply = <&reg_pcie_3v3>;
+@@ -710,7 +720,8 @@ reg_dcdc1: dcdc1 {
+ 
+ 			reg_dcdc2: dcdc2 {
+ 				regulator-always-on;
+-				regulator-name = "vdd-npu";
++				/* The vendor also lists HDMI as a consumer */
++				regulator-name = "vdd-npu-hdmi";
+ 			};
+ 
+ 			reg_dcdc3: dcdc3 {
+@@ -751,7 +762,8 @@ reg_bldo1: bldo1 {
+ 				regulator-always-on;
+ 				regulator-min-microvolt = <1800000>;
+ 				regulator-max-microvolt = <1800000>;
+-				regulator-name = "vcc-pk";
++				/* Also PCIe 1.8 V, bank PE and the camera interface */
++				regulator-name = "vcc-pk-pe-mcsi-pcie";
+ 			};
+ 
+ 			reg_bldo2: bldo2 {
+@@ -759,6 +771,17 @@ reg_bldo2: bldo2 {
+ 				regulator-name = "vcc-pj";
+ 			};
+ 
++			/*
++			 * The analog codec. The firmware leaves it at 1.8 V but
++			 * switched off, the vendor kernel keeps it on.
++			 */
++			reg_bldo4: bldo4 {
++				regulator-always-on;
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-name = "vcc-codec";
++			};
++
+ 			reg_bldo5: bldo5 {
+ 				regulator-always-on;
+ 				regulator-min-microvolt = <1800000>;
+-- 
+2.43.0
+

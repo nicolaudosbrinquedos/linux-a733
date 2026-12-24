@@ -24,3 +24,11 @@
 0024-media-sunxi-vin-Fix-module-link-errors-on-7.3.patch
 0025-clk-sunxi-ng-de2-Hold-the-A733-display-system-reset.patch
 0026-media-sunxi-Add-the-A733-G2D-and-deinterlacer-vendor.patch
+0027-drm-imagination-GPU-timestamp-buffers-and-per-job-PR.patch
+0028-drm-sun4i-advertise-DRM-syncobj-and-timeline-syncobj.patch
+0029-PCI-dwc-sun60i-a733-reset-the-endpoint-and-retrain-o.patch
+0030-workqueue-guard-NULL-task-in-kick_pool.patch
+0031-arm64-configs-orangepi4pro-game-controllers-systemd-.patch
+0032-crypto-sun8i-ce-Add-the-Allwinner-A733.patch
+0033-arm64-dts-orangepi-4-pro-Answer-the-audit-of-the-dev.patch
+0034-arm64-configs-orangepi4pro-more-HID-drivers-crypto-e.patch

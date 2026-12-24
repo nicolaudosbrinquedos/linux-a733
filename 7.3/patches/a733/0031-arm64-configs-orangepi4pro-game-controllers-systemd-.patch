@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 14:36:07 +0000
+Subject: [PATCH] arm64: configs: orangepi4pro: game controllers, systemd and
+ board options
+
+Bring in config-extra.fragment of the rdp-vulkan branch, HIDRAW, UNIX_DIAG
+and force feedback. Drop the PWM fan driver, the board has no fan.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ arch/arm64/configs/orangepi4pro_defconfig | 20 +++++++++++++++++---
+ 1 file changed, 17 insertions(+), 3 deletions(-)
+
+diff --git a/arch/arm64/configs/orangepi4pro_defconfig b/arch/arm64/configs/orangepi4pro_defconfig
+index 90d25c6a4..4ee4a487c 100644
+--- a/arch/arm64/configs/orangepi4pro_defconfig
++++ b/arch/arm64/configs/orangepi4pro_defconfig
+@@ -39,7 +39,7 @@ CONFIG_BLK_DEV_INITRD=y
+ # CONFIG_RD_LZO is not set
+ # CONFIG_RD_LZ4 is not set
+ CONFIG_EXPERT=y
+-# CONFIG_FHANDLE is not set
++CONFIG_FHANDLE=y
+ # CONFIG_RSEQ is not set
+ CONFIG_KALLSYMS_ALL=y
+ CONFIG_PROFILING=y
+@@ -544,7 +544,7 @@ CONFIG_SENSORS_LM93=m
+ CONFIG_SENSORS_LM95234=m
+ CONFIG_SENSORS_LM95241=m
+ CONFIG_SENSORS_LM95245=m
+-CONFIG_SENSORS_PWM_FAN=y
++# CONFIG_SENSORS_PWM_FAN is not set
+ CONFIG_SENSORS_INA2XX=m
+ CONFIG_SENSORS_INA3221=m
+ CONFIG_THERMAL_GOV_FAIR_SHARE=y
+@@ -1092,7 +1092,7 @@ CONFIG_PWRSEQ_SIMPLE=y
+ CONFIG_SND_SEQUENCER=m
+ CONFIG_NVME_CORE=y
+ CONFIG_BLK_DEV_NVME=y
+-CONFIG_NTFS3_FS=m
++CONFIG_NTFS3_FS=y
+ # CONFIG_LOCALVERSION_AUTO is not set
+ CONFIG_ARCH_SUNXI=y
+ # Clocks, resets, power domains, pins
+@@ -1164,3 +1164,17 @@ CONFIG_BACKLIGHT_PWM=m
+ CONFIG_VIDEO_SUNXI_VIN_BSP=m
+ CONFIG_VIDEO_SUNXI_G2D_BSP=m
+ CONFIG_VIDEO_SUNXI_DI_BSP=m
++CONFIG_HIDRAW=y
++CONFIG_UNIX_DIAG=m
++CONFIG_HID_SONY=m
++CONFIG_SONY_FF=y
++CONFIG_HID_PLAYSTATION=m
++CONFIG_PLAYSTATION_FF=y
++CONFIG_HID_NINTENDO=m
++CONFIG_NINTENDO_FF=y
++CONFIG_HID_STEAM=m
++CONFIG_STEAM_FF=y
++CONFIG_GPIO_SYSFS=y
++CONFIG_ZRAM_BACKEND_ZSTD=y
++CONFIG_ZRAM_BACKEND_LZO=y
++CONFIG_ZRAM_DEF_COMP_ZSTD=y
+-- 
+2.43.0
+

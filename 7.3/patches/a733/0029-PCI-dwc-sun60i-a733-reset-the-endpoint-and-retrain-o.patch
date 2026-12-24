@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Djair Guilherme da Silva Junior <djair.jr@gmail.com>
+Date: Thu, 24 Dec 2026 14:36:06 +0000
+Subject: [PATCH] PCI: dwc: sun60i-a733: reset the endpoint and retrain on
+ every boot
+
+After repeated warm resets, or when the firmware leaves the link up, the root
+port enumerated with no device behind it. The driver already pulses PERST#,
+but with the training left on and trusting stale status bits. Turn the
+training off first, wait until the link drops, and give the SSD time before
+the first configuration read.
+
+[Port of patches/0031 of the rdp-vulkan branch, same sequence and delays.]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/pci/controller/dwc/pcie-sun60i-a733.c | 37 ++++++++++++++++++-
+ 1 file changed, 35 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/pci/controller/dwc/pcie-sun60i-a733.c b/drivers/pci/controller/dwc/pcie-sun60i-a733.c
+index dbbb1728d..46b0caefd 100644
+--- a/drivers/pci/controller/dwc/pcie-sun60i-a733.c
++++ b/drivers/pci/controller/dwc/pcie-sun60i-a733.c
+@@ -53,19 +53,43 @@ struct sun60i_pcie {
+ static bool sun60i_pcie_link_up(struct dw_pcie *pci)
+ {
+ 	struct sun60i_pcie *pcie = to_sun60i_pcie(pci);
+-	u32 val = readl(pcie->app + PCIE_SII_INT1);
++	u32 val;
++
++	/* The status bits can keep their last value once training is off */
++	if (!(readl(pcie->app + PCIE_LTSSM_ENABLE) & LTSSM_ENABLE))
++		return false;
++
++	val = readl(pcie->app + PCIE_SII_INT1);
+ 
+ 	return (val & (SII_RDLH_LINK_UP | SII_SMLH_LINK_UP)) ==
+ 	       (SII_RDLH_LINK_UP | SII_SMLH_LINK_UP);
+ }
+ 
++static bool sun60i_pcie_status_up(struct sun60i_pcie *pcie)
++{
++	return readl(pcie->app + PCIE_SII_INT1) &
++	       (SII_RDLH_LINK_UP | SII_SMLH_LINK_UP);
++}
++
+ static int sun60i_pcie_start_link(struct dw_pcie *pci)
+ {
+ 	struct sun60i_pcie *pcie = to_sun60i_pcie(pci);
++	int i;
+ 
+ 	writel(readl(pcie->app + PCIE_LTSSM_ENABLE) | LTSSM_ENABLE,
+ 	       pcie->app + PCIE_LTSSM_ENABLE);
+ 
++	/*
++	 * Let the training start before the status bits are trusted, and give
++	 * an SSD that was just reset the time to answer configuration reads.
++	 * The core waits for the link itself and reports a missing one.
++	 */
++	msleep(200);
++	for (i = 0; i < 80 && !sun60i_pcie_link_up(pci); i++)
++		msleep(10);
++	if (sun60i_pcie_link_up(pci))
++		msleep(300);
++
+ 	return 0;
+ }
+ 
+@@ -185,12 +209,17 @@ static int sun60i_pcie_host_init(struct dw_pcie_rp *pp)
+ 	struct dw_pcie *pci = to_dw_pcie_from_pp(pp);
+ 	struct sun60i_pcie *pcie = to_sun60i_pcie(pci);
+ 
+-	int ret;
++	int ret, i;
+ 
+ 	/*
++	 * The boot firmware may have left the link up and the SSD in use, and
++	 * a wedged SSD stays unreachable until it is reset. Always start cold:
++	 * training off, reset asserted, and wait until the link really drops.
++	 *
+ 	 * The slot is powered with PERST# asserted, and the endpoint gets the
+ 	 * 100 ms the specification grants it before the reset is released.
+ 	 */
++	sun60i_pcie_stop_link(pci);
+ 	gpiod_set_value_cansleep(pcie->reset_gpio, 1);
+ 
+ 	if (pcie->vpcie3v3) {
+@@ -201,6 +230,10 @@ static int sun60i_pcie_host_init(struct dw_pcie_rp *pp)
+ 	}
+ 
+ 	msleep(100);
++	for (i = 0; i < 50 && sun60i_pcie_status_up(pcie); i++)
++		msleep(10);
++	if (sun60i_pcie_status_up(pcie))
++		dev_warn(pci->dev, "link still reports up with PERST# asserted\n");
+ 	gpiod_set_value_cansleep(pcie->reset_gpio, 0);
+ 
+ 	return 0;
+-- 
+2.43.0
+

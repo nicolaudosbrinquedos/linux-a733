@@ -3,8 +3,9 @@
 Linux 7.3.11 with everything the board has: the port of this repository's 6.18 kernel, plus the cameras and the MIPI
 display, which 6.18 did not have. For Ubuntu 26.04 through the edk2-a733 firmware.
 
-**Status: it compiles, and nothing in this directory has run on the board yet.** The 6.18 kernel in the parent
-directory stays the tested one.
+**Status: nothing in this directory has run on the board yet, and the last eight patches have not been compiled.**
+Patches `0001` to `0026` built without errors (kernel, modules, device tree, overlays, WiFi). Patches `0027` to `0034`
+came after that build. The 6.18 kernel in the parent directory stays the tested one.
 
 ```sh
 sudo apt install build-essential gcc-aarch64-linux-gnu flex bison bc libssl-dev libelf-dev device-tree-compiler git
@@ -39,6 +40,11 @@ while the A733 manual (18.14.6.1) and mainline (`04b93ac5f082`, tested on an Ora
 | GPU | drm/imagination, 1008 MHz at 800 mV |
 | NPU | etnaviv |
 | WiFi and Bluetooth | aic8800, out of tree |
+| Crypto engine, hardware RNG | sun8i-ce, extended here (AES and 3DES in CBC and ECB, MD5, SHA1, SHA2) |
+
+`0027` to `0030` are the kernel changes of the `rdp-vulkan` branch, ported from 6.18: GPU timestamps, timeline syncobj in
+the display driver, the PCIe reset for a cold NVMe start, and the workqueue guard. The Mesa patches of that branch work
+unchanged, they use the same kernel interface.
 
 ## Overlays
 
@@ -58,3 +64,13 @@ Everything on the 40-pin header is off in the base DTB, as on the vendor image. 
 Boot with the 6.18 entry still in GRUB. Then, in this order: boot and NVMe, HDMI, Ethernet, WiFi, GPU, HDMI audio,
 Cedar, NPU, panel, cameras. The camera image processing (exposure, white balance) runs in an Allwinner user space
 library that is not part of the kernel.
+
+## Open points
+
+| Point | What is missing |
+|---|---|
+| eMMC module | Runs at 50 MHz. The faster modes need the IO voltage of bank PC, which has to be measured: the SPI NOR flash with the firmware is on the same bank |
+| SD card | 3.3 V, 50 MHz. UHS modes need the slot IO voltage to switch to 1.8 V. In this device tree cldo5 also feeds the USB3 and PCIe PHY, so it cannot be the switched rail |
+| Cache and interconnect (DSU) clock | Fixed at 780 MHz. The vendor kernel scales it, but the source of that driver (`allwinner,dsufreq`) is not in the BSP release used here |
+| PCIe WAKE# | The vendor device tree has it on PD21, the manual of the board does not list it. Not described here |
+| Crypto engine | Written from the user manual and the vendor driver. Run the kernel self-tests on the board before relying on it |

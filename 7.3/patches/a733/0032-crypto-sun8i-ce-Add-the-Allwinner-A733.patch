@@ -1,0 +1,733 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 14:41:12 +0000
+Subject: [PATCH] crypto: sun8i-ce: Add the Allwinner A733
+
+The engine of the A733 takes 40 bit byte addresses, has a descriptor
+layout of its own for hash and RNG tasks, pads hashes itself, reports two
+status bits for each flow and has a load bit for each type of task. The
+layouts are the ones of sections 19.1.4.14 to 19.1.7 of the A733 user
+manual, and the use of them follows the vendor driver.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../bindings/crypto/allwinner,sun8i-ce.yaml   |   6 +-
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi |  10 ++
+ .../allwinner/sun8i-ce/sun8i-ce-cipher.c      |  54 +++++--
+ .../crypto/allwinner/sun8i-ce/sun8i-ce-core.c | 134 +++++++++++++++++-
+ .../crypto/allwinner/sun8i-ce/sun8i-ce-hash.c |  81 ++++++++++-
+ .../crypto/allwinner/sun8i-ce/sun8i-ce-trng.c |  16 ++-
+ drivers/crypto/allwinner/sun8i-ce/sun8i-ce.h  |  98 ++++++++++++-
+ 7 files changed, 373 insertions(+), 26 deletions(-)
+
+diff --git a/Documentation/devicetree/bindings/crypto/allwinner,sun8i-ce.yaml b/Documentation/devicetree/bindings/crypto/allwinner,sun8i-ce.yaml
+index da47b601c..52f94d8bc 100644
+--- a/Documentation/devicetree/bindings/crypto/allwinner,sun8i-ce.yaml
++++ b/Documentation/devicetree/bindings/crypto/allwinner,sun8i-ce.yaml
+@@ -19,6 +19,7 @@ properties:
+       - allwinner,sun50i-h5-crypto
+       - allwinner,sun50i-h6-crypto
+       - allwinner,sun50i-h616-crypto
++      - allwinner,sun60i-a733-crypto
+ 
+   reg:
+     maxItems: 1
+@@ -31,7 +32,7 @@ properties:
+       - description: Bus clock
+       - description: Module clock
+       - description: MBus clock
+-      - description: TRNG clock (RC oscillator)
++      - description: TRNG clock (RC oscillator), or system bus clock on the A733
+     minItems: 2
+ 
+   clock-names:
+@@ -39,7 +40,7 @@ properties:
+       - const: bus
+       - const: mod
+       - const: ram
+-      - const: trng
++      - enum: [trng, sys]
+     minItems: 2
+ 
+   resets:
+@@ -51,6 +52,7 @@ if:
+       enum:
+         - allwinner,sun20i-d1-crypto
+         - allwinner,sun50i-h616-crypto
++        - allwinner,sun60i-a733-crypto
+ then:
+   properties:
+     clocks:
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+index a39190eb9..4152d834d 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+@@ -1165,6 +1165,16 @@ dma: dma-controller@4601000 {
+ 			#dma-cells = <1>;
+ 		};
+ 
++		crypto: crypto@4603000 {
++			compatible = "allwinner,sun60i-a733-crypto";
++			reg = <0x04603000 0x800>;
++			interrupts = <GIC_SPI 168 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_BUS_CE>, <&ccu CLK_CE>,
++				 <&ccu CLK_MBUS_CE>, <&ccu CLK_BUS_CE_SYS>;
++			clock-names = "bus", "mod", "ram", "sys";
++			resets = <&ccu RST_BUS_CE>;
++		};
++
+ 		usb3: usb@6a00000 {
+ 			compatible = "allwinner,sun60i-a733-dwc3";
+ 			#address-cells = <1>;
+diff --git a/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-cipher.c b/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-cipher.c
+index 021614b65..e4ebd1a29 100644
+--- a/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-cipher.c
++++ b/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-cipher.c
+@@ -138,6 +138,9 @@ static int sun8i_ce_cipher_prepare(struct skcipher_request *areq,
+ 	struct sun8i_cipher_tfm_ctx *op = crypto_skcipher_ctx(tfm);
+ 	struct sun8i_ce_dev *ce = op->ce;
+ 	struct sun8i_cipher_req_ctx *rctx = skcipher_request_ctx(areq);
++	/* The first four words are the same in both layouts */
++	struct ce_task_v5 *v5 = ce->variant->desc_v5 ?
++				(struct ce_task_v5 *)cet : NULL;
+ 	struct skcipher_alg *alg = crypto_skcipher_alg(tfm);
+ 	struct sun8i_ce_alg_template *algt;
+ 	struct scatterlist *sg;
+@@ -161,14 +164,16 @@ static int sun8i_ce_cipher_prepare(struct skcipher_request *areq,
+ 	if (IS_ENABLED(CONFIG_CRYPTO_DEV_SUN8I_CE_DEBUG))
+ 		algt->stat_req++;
+ 
+-	memset(cet, 0, sizeof(struct ce_task));
++	memset(cet, 0, sizeof(struct ce_flow_mem));
+ 
+ 	cet->t_id = cpu_to_le32(rctx->flow);
+ 	common = ce->variant->alg_cipher[algt->ce_algo_id];
+ 	common |= rctx->op_dir | CE_COMM_INT;
+ 	cet->t_common_ctl = cpu_to_le32(common);
+ 	/* CTS and recent CE (H6) need length in bytes, in word otherwise */
+-	if (ce->variant->cipher_t_dlen_in_bytes)
++	if (v5)
++		v5->t_dlen = cpu_to_le32(areq->cryptlen);
++	else if (ce->variant->cipher_t_dlen_in_bytes)
+ 		cet->t_dlen = cpu_to_le32(areq->cryptlen);
+ 	else
+ 		cet->t_dlen = cpu_to_le32(areq->cryptlen / 4);
+@@ -196,7 +201,10 @@ static int sun8i_ce_cipher_prepare(struct skcipher_request *areq,
+ 		err = -EFAULT;
+ 		goto theend;
+ 	}
+-	cet->t_key = desc_addr_val_le32(ce, rctx->addr_key);
++	if (v5)
++		ce_v5_set_addr(v5->t_key, rctx->addr_key);
++	else
++		cet->t_key = desc_addr_val_le32(ce, rctx->addr_key);
+ 
+ 	ivsize = crypto_skcipher_ivsize(tfm);
+ 	if (areq->iv && ivsize > 0) {
+@@ -213,7 +221,15 @@ static int sun8i_ce_cipher_prepare(struct skcipher_request *areq,
+ 			err = -ENOMEM;
+ 			goto theend_iv;
+ 		}
+-		cet->t_iv = desc_addr_val_le32(ce, rctx->addr_iv);
++		if (v5) {
++			ce_v5_set_addr(v5->t_iv, rctx->addr_iv);
++			ce_v5_set_addr(v5->t_ctr,
++				       ce->chanlist[rctx->flow].t_phy +
++				       offsetof(struct ce_flow_mem, next_iv));
++			v5->t_sym_ctl |= cpu_to_le32(CE_V5_SYM_CTR_128);
++		} else {
++			cet->t_iv = desc_addr_val_le32(ce, rctx->addr_iv);
++		}
+ 	}
+ 
+ 	if (areq->src == areq->dst) {
+@@ -241,11 +257,16 @@ static int sun8i_ce_cipher_prepare(struct skcipher_request *areq,
+ 
+ 	len = areq->cryptlen;
+ 	for_each_sg(areq->src, sg, nr_sgs, i) {
+-		cet->t_src[i].addr = desc_addr_val_le32(ce, sg_dma_address(sg));
+ 		todo = min(len, sg_dma_len(sg));
+-		cet->t_src[i].len = cpu_to_le32(todo / 4);
+-		dev_dbg(ce->dev, "%s total=%u SG(%d %u off=%d) todo=%u\n", __func__,
+-			areq->cryptlen, i, cet->t_src[i].len, sg->offset, todo);
++		if (v5) {
++			ce_v5_set_addr(v5->t_sg[i].src_addr, sg_dma_address(sg));
++			v5->t_sg[i].src_len = cpu_to_le32(todo);
++		} else {
++			cet->t_src[i].addr = desc_addr_val_le32(ce, sg_dma_address(sg));
++			cet->t_src[i].len = cpu_to_le32(todo / 4);
++		}
++		dev_dbg(ce->dev, "%s total=%u SG(%d off=%d) todo=%u\n", __func__,
++			areq->cryptlen, i, sg->offset, todo);
+ 		len -= todo;
+ 	}
+ 	if (len > 0) {
+@@ -256,11 +277,16 @@ static int sun8i_ce_cipher_prepare(struct skcipher_request *areq,
+ 
+ 	len = areq->cryptlen;
+ 	for_each_sg(areq->dst, sg, nr_sgd, i) {
+-		cet->t_dst[i].addr = desc_addr_val_le32(ce, sg_dma_address(sg));
+ 		todo = min(len, sg_dma_len(sg));
+-		cet->t_dst[i].len = cpu_to_le32(todo / 4);
+-		dev_dbg(ce->dev, "%s total=%u SG(%d %u off=%d) todo=%u\n", __func__,
+-			areq->cryptlen, i, cet->t_dst[i].len, sg->offset, todo);
++		if (v5) {
++			ce_v5_set_addr(v5->t_sg[i].dst_addr, sg_dma_address(sg));
++			v5->t_sg[i].dst_len = cpu_to_le32(todo);
++		} else {
++			cet->t_dst[i].addr = desc_addr_val_le32(ce, sg_dma_address(sg));
++			cet->t_dst[i].len = cpu_to_le32(todo / 4);
++		}
++		dev_dbg(ce->dev, "%s total=%u SG(%d off=%d) todo=%u\n", __func__,
++			areq->cryptlen, i, sg->offset, todo);
+ 		len -= todo;
+ 	}
+ 	if (len > 0) {
+@@ -329,7 +355,7 @@ static void sun8i_ce_cipher_unprepare(struct skcipher_request *areq,
+ 	}
+ 
+ 	if (areq->iv && ivsize > 0) {
+-		if (cet->t_iv)
++		if (ce->variant->desc_v5 || cet->t_iv)
+ 			dma_unmap_single(ce->dev, rctx->addr_iv, ivsize,
+ 					 DMA_TO_DEVICE);
+ 		offset = areq->cryptlen - ivsize;
+@@ -362,7 +388,7 @@ int sun8i_ce_cipher_do_one(struct crypto_engine *engine, void *areq)
+ 	if (err)
+ 		return err;
+ 
+-	err = sun8i_ce_run_task(ce, rctx->flow,
++	err = sun8i_ce_run_task(ce, rctx->flow, CE_TLR_V5_SYMM,
+ 				crypto_tfm_alg_name(req->base.tfm));
+ 
+ 	sun8i_ce_cipher_unprepare(req, chan->tl);
+diff --git a/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-core.c b/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-core.c
+index 21762bd40..e35ad1994 100644
+--- a/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-core.c
++++ b/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-core.c
+@@ -159,10 +159,35 @@ static const struct ce_variant ce_r40_variant = {
+ 	.trng = CE_ID_NOTSUPP,
+ };
+ 
++/*
++ * The hash values are the ones of the hash command word, see struct
++ * ce_hash_task_v5. The clock of the module is the one the vendor uses.
++ */
++static const struct ce_variant ce_a733_variant = {
++	.alg_cipher = { CE_ALG_AES, CE_ALG_DES, CE_ALG_3DES,
++	},
++	.alg_hash = { CE_ID_HASH_MD5, CE_ID_HASH_SHA1, CE_ID_HASH_SHA224,
++		CE_ID_HASH_SHA256, CE_ID_HASH_SHA384, CE_ID_HASH_SHA512
++	},
++	.op_mode = { CE_OP_ECB, CE_OP_CBC
++	},
++	.ce_clks = {
++		{ "bus", 0, 300000000 },
++		{ "mod", 400000000, 0 },
++		{ "ram", 0, 0 },
++		{ "sys", 0, 0 },
++		},
++	.esr = ESR_A733,
++	.trng = CE_ALG_TRNG_V2,
++	.desc_v5 = true,
++	/* The secure world has its own interface to the same engine */
++	.always_on = true,
++};
++
+ static void sun8i_ce_dump_task_descriptors(struct sun8i_ce_flow *chan)
+ {
+ 	print_hex_dump(KERN_INFO, "TASK: ", DUMP_PREFIX_NONE, 16, 4,
+-		       chan->tl, sizeof(struct ce_task), false);
++		       chan->tl, sizeof(struct ce_flow_mem), false);
+ }
+ 
+ /*
+@@ -175,7 +200,66 @@ int sun8i_ce_get_engine_number(struct sun8i_ce_dev *ce)
+ 	return atomic_inc_return(&ce->flow) % (MAXFLOW - 1);
+ }
+ 
+-int sun8i_ce_run_task(struct sun8i_ce_dev *ce, int flow, const char *name)
++/*
++ * There is one descriptor address register for all flows. The vendor driver
++ * runs one task at a time, so keep the lock until the task has finished.
++ */
++static int sun8i_ce_run_task_v5(struct sun8i_ce_dev *ce, int flow, u32 load,
++				const char *name)
++{
++	struct sun8i_ce_flow *chan = &ce->chanlist[flow];
++	int err = 0;
++	u32 v;
++
++	mutex_lock(&ce->mlock);
++
++	writel(CE_ISR_V5_MASK(flow), ce->base + CE_ISR);
++	v = readl(ce->base + CE_ICR);
++	writel(v | BIT(flow), ce->base + CE_ICR);
++
++	reinit_completion(&chan->complete);
++	chan->status = 0;
++
++	writel(lower_32_bits(chan->t_phy), ce->base + CE_TDQ);
++	writel(upper_32_bits(chan->t_phy), ce->base + CE_TDQ_HIGH);
++
++	/* Be sure all data is written before enabling the task */
++	wmb();
++	writel(load, ce->base + CE_TLR);
++
++	wait_for_completion_timeout(&chan->complete,
++				    msecs_to_jiffies(CE_DMA_TIMEOUT_MS));
++
++	if (chan->status != 1) {
++		v = (readl(ce->base + CE_ESR) >> (flow * 8)) & 0xFF;
++		if (!chan->status)
++			dev_err(ce->dev, "DMA timeout for %s on flow %d\n",
++				name, flow);
++		switch (v) {
++		case CE_ERR_V5_ALGO_NOTSUP:
++			dev_err(ce->dev, "CE ERROR: algorithm not supported\n");
++			break;
++		case CE_ERR_V5_KEYSRAM:
++			dev_err(ce->dev, "CE ERROR: keysram access error for AES\n");
++			break;
++		case CE_ERR_V5_KEYLADDER:
++			dev_err(ce->dev, "CE ERROR: key ladder configuration error\n");
++			break;
++		case CE_ERR_V5_DATALEN:
++			dev_err(ce->dev, "CE ERROR: data length error\n");
++			break;
++		}
++		dev_err(ce->dev, "CE ERROR: %x for flow %x\n", v, flow);
++		sun8i_ce_dump_task_descriptors(chan);
++		err = -EFAULT;
++	}
++
++	mutex_unlock(&ce->mlock);
++
++	return err;
++}
++
++int sun8i_ce_run_task(struct sun8i_ce_dev *ce, int flow, u32 type, const char *name)
+ {
+ 	u32 v;
+ 	int err = 0;
+@@ -184,6 +268,9 @@ int sun8i_ce_run_task(struct sun8i_ce_dev *ce, int flow, const char *name)
+ 	ce->chanlist[flow].stat_req++;
+ #endif
+ 
++	if (ce->variant->desc_v5)
++		return sun8i_ce_run_task_v5(ce, flow, type, name);
++
+ 	mutex_lock(&ce->mlock);
+ 
+ 	v = readl(ce->base + CE_ICR);
+@@ -279,6 +366,20 @@ static irqreturn_t ce_irq_handler(int irq, void *data)
+ 	u32 p;
+ 
+ 	p = readl(ce->base + CE_ISR);
++
++	if (ce->variant->desc_v5) {
++		for (flow = 0; flow < MAXFLOW; flow++) {
++			if (!(p & CE_ISR_V5_MASK(flow)))
++				continue;
++			writel(CE_ISR_V5_MASK(flow), ce->base + CE_ISR);
++			ce->chanlist[flow].status =
++				p & CE_ISR_V5_FAIL(flow) ? -EIO : 1;
++			complete(&ce->chanlist[flow].complete);
++		}
++
++		return IRQ_HANDLED;
++	}
++
+ 	for (flow = 0; flow < MAXFLOW; flow++) {
+ 		if (p & (BIT(flow))) {
+ 			writel(BIT(flow), ce->base + CE_ISR);
+@@ -682,7 +783,7 @@ static void sun8i_ce_free_chanlist(struct sun8i_ce_dev *ce, int i)
+ 	while (i >= 0) {
+ 		crypto_engine_exit(ce->chanlist[i].engine);
+ 		if (ce->chanlist[i].tl)
+-			dma_free_coherent(ce->dev, sizeof(struct ce_task),
++			dma_free_coherent(ce->dev, sizeof(struct ce_flow_mem),
+ 					  ce->chanlist[i].tl,
+ 					  ce->chanlist[i].t_phy);
+ 		i--;
+@@ -717,7 +818,7 @@ static int sun8i_ce_allocate_chanlist(struct sun8i_ce_dev *ce)
+ 			goto error_engine;
+ 		}
+ 		ce->chanlist[i].tl = dma_alloc_coherent(ce->dev,
+-							sizeof(struct ce_task),
++							sizeof(struct ce_flow_mem),
+ 							&ce->chanlist[i].t_phy,
+ 							GFP_KERNEL);
+ 		if (!ce->chanlist[i].tl) {
+@@ -768,6 +869,12 @@ static int sun8i_ce_pm_resume(struct device *dev)
+ 		dev_err(ce->dev, "Cannot deassert reset control\n");
+ 		goto error;
+ 	}
++
++	/* The reset clears this one */
++	if (ce->variant->desc_v5)
++		writel(readl(ce->base + CE_LPC) | CE_LPC_DOUBLE_ENTROPY,
++		       ce->base + CE_LPC);
++
+ 	return 0;
+ error:
+ 	sun8i_ce_pm_suspend(dev);
+@@ -949,6 +1056,12 @@ static int sun8i_ce_probe(struct platform_device *pdev)
+ 	if (IS_ERR(ce->base))
+ 		return PTR_ERR(ce->base);
+ 
++	if (ce->variant->desc_v5) {
++		err = dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(40));
++		if (err)
++			return err;
++	}
++
+ 	err = sun8i_ce_get_clks(ce);
+ 	if (err)
+ 		return err;
+@@ -979,6 +1092,12 @@ static int sun8i_ce_probe(struct platform_device *pdev)
+ 	if (err)
+ 		goto error_pm;
+ 
++	if (ce->variant->always_on) {
++		err = pm_runtime_resume_and_get(ce->dev);
++		if (err < 0)
++			goto error_pm;
++	}
++
+ 	err = sun8i_ce_register_algs(ce);
+ 	if (err)
+ 		goto error_alg;
+@@ -1017,6 +1136,8 @@ static int sun8i_ce_probe(struct platform_device *pdev)
+ 	return 0;
+ error_alg:
+ 	sun8i_ce_unregister_algs(ce);
++	if (ce->variant->always_on)
++		pm_runtime_put_sync(ce->dev);
+ error_pm:
+ 	sun8i_ce_free_chanlist(ce, MAXFLOW - 1);
+ 	return err;
+@@ -1036,6 +1157,9 @@ static void sun8i_ce_remove(struct platform_device *pdev)
+ 	debugfs_remove_recursive(ce->dbgfs_dir);
+ #endif
+ 
++	if (ce->variant->always_on)
++		pm_runtime_put_sync(ce->dev);
++
+ 	sun8i_ce_free_chanlist(ce, MAXFLOW - 1);
+ }
+ 
+@@ -1054,6 +1178,8 @@ static const struct of_device_id sun8i_ce_crypto_of_match_table[] = {
+ 	  .data = &ce_h6_variant },
+ 	{ .compatible = "allwinner,sun50i-h616-crypto",
+ 	  .data = &ce_h616_variant },
++	{ .compatible = "allwinner,sun60i-a733-crypto",
++	  .data = &ce_a733_variant },
+ 	{}
+ };
+ MODULE_DEVICE_TABLE(of, sun8i_ce_crypto_of_match_table);
+diff --git a/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-hash.c b/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-hash.c
+index d01594353..4a066c2d8 100644
+--- a/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-hash.c
++++ b/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-hash.c
+@@ -440,6 +440,74 @@ static int sun8i_ce_hash_prepare(struct ahash_request *areq, struct ce_task *cet
+ 	return err;
+ }
+ 
++/* The A733 pads the message itself, so the source needs no padding entry */
++static int sun8i_ce_hash_prepare_v5(struct ahash_request *areq,
++				    struct ce_hash_task_v5 *cet)
++{
++	struct crypto_ahash *tfm = crypto_ahash_reqtfm(areq);
++	struct ahash_alg *alg = __crypto_ahash_alg(tfm->base.__crt_alg);
++	struct sun8i_ce_hash_reqctx *rctx = ahash_request_ctx_dma(areq);
++	struct sun8i_ce_alg_template *algt;
++	struct sun8i_ce_dev *ce;
++	struct scatterlist *sg;
++	unsigned int len, todo;
++	int nr_sgs, err, i;
++	u64 bits = (u64)areq->nbytes * 8;
++
++	algt = container_of(alg, struct sun8i_ce_alg_template, alg.hash.base);
++	ce = algt->ce;
++
++	if (IS_ENABLED(CONFIG_CRYPTO_DEV_SUN8I_CE_DEBUG))
++		algt->stat_req++;
++
++	memset(cet, 0, sizeof(struct ce_flow_mem));
++
++	cet->t_ctl = cpu_to_le32(rctx->flow | CE_V5_HASH_LAST | CE_V5_HASH_INT);
++	cet->t_cmd = cpu_to_le32(ce->variant->alg_hash[algt->ce_algo_id]);
++	cet->t_dlen = cpu_to_le32(lower_32_bits(bits));
++	cet->t_dlen_high = upper_32_bits(bits);
++	cet->t_total_len[1] = cpu_to_le32(upper_32_bits(bits));
++	cet->t_total_len[2] = cpu_to_le32(lower_32_bits(bits));
++
++	rctx->pad_len = 0;
++	rctx->nr_sgs = sg_nents_for_len(areq->src, areq->nbytes);
++	nr_sgs = dma_map_sg(ce->dev, areq->src, rctx->nr_sgs, DMA_TO_DEVICE);
++	if (nr_sgs <= 0 || nr_sgs > MAX_SG) {
++		dev_err(ce->dev, "Invalid sg number %d\n", nr_sgs);
++		return -EINVAL;
++	}
++
++	len = areq->nbytes;
++	for_each_sg(areq->src, sg, nr_sgs, i) {
++		todo = min(len, sg_dma_len(sg));
++		ce_v5_set_addr(cet->t_sg[i].src_addr, sg_dma_address(sg));
++		cet->t_sg[i].src_len = cpu_to_le32(todo);
++		len -= todo;
++	}
++	if (len > 0) {
++		dev_err(ce->dev, "remaining len %d\n", len);
++		err = -EINVAL;
++		goto err_unmap_src;
++	}
++
++	rctx->result_len = crypto_ahash_digestsize(tfm);
++	rctx->addr_res = dma_map_single(ce->dev, rctx->result, rctx->result_len,
++					DMA_FROM_DEVICE);
++	if (dma_mapping_error(ce->dev, rctx->addr_res)) {
++		dev_err(ce->dev, "DMA map dest\n");
++		err = -EINVAL;
++		goto err_unmap_src;
++	}
++	ce_v5_set_addr(cet->t_sg[0].dst_addr, rctx->addr_res);
++	cet->t_sg[0].dst_len = cpu_to_le32(rctx->result_len);
++
++	return 0;
++
++err_unmap_src:
++	dma_unmap_sg(ce->dev, areq->src, rctx->nr_sgs, DMA_TO_DEVICE);
++	return err;
++}
++
+ static void sun8i_ce_hash_unprepare(struct ahash_request *areq,
+ 				    struct ce_task *cet)
+ {
+@@ -448,7 +516,9 @@ static void sun8i_ce_hash_unprepare(struct ahash_request *areq,
+ 	struct sun8i_ce_hash_tfm_ctx *ctx = crypto_ahash_ctx(tfm);
+ 	struct sun8i_ce_dev *ce = ctx->ce;
+ 
+-	dma_unmap_single(ce->dev, rctx->addr_pad, rctx->pad_len, DMA_TO_DEVICE);
++	if (rctx->pad_len)
++		dma_unmap_single(ce->dev, rctx->addr_pad, rctx->pad_len,
++				 DMA_TO_DEVICE);
+ 	dma_unmap_single(ce->dev, rctx->addr_res, rctx->result_len,
+ 			 DMA_FROM_DEVICE);
+ 	dma_unmap_sg(ce->dev, areq->src, rctx->nr_sgs, DMA_TO_DEVICE);
+@@ -466,11 +536,16 @@ int sun8i_ce_hash_run(struct crypto_engine *engine, void *async_req)
+ 
+ 	chan = &ce->chanlist[rctx->flow];
+ 
+-	err = sun8i_ce_hash_prepare(areq, chan->tl);
++	if (ce->variant->desc_v5)
++		err = sun8i_ce_hash_prepare_v5(areq,
++					       (struct ce_hash_task_v5 *)chan->tl);
++	else
++		err = sun8i_ce_hash_prepare(areq, chan->tl);
+ 	if (err)
+ 		return err;
+ 
+-	err = sun8i_ce_run_task(ce, rctx->flow, crypto_ahash_alg_name(tfm));
++	err = sun8i_ce_run_task(ce, rctx->flow, CE_TLR_V5_HASH,
++				crypto_ahash_alg_name(tfm));
+ 
+ 	sun8i_ce_hash_unprepare(areq, chan->tl);
+ 
+diff --git a/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-trng.c b/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-trng.c
+index 244529bf0..f7c37f864 100644
+--- a/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-trng.c
++++ b/drivers/crypto/allwinner/sun8i-ce/sun8i-ce-trng.c
+@@ -62,7 +62,18 @@ static int sun8i_ce_trng_read(struct hwrng *rng, void *data, size_t max, bool wa
+ 	chan = &ce->chanlist[flow];
+ 
+ 	cet = &chan->tl[0];
+-	memset(cet, 0, sizeof(struct ce_task));
++	memset(cet, 0, sizeof(struct ce_flow_mem));
++
++	if (ce->variant->desc_v5) {
++		struct ce_hash_task_v5 *v5 = (struct ce_hash_task_v5 *)cet;
++
++		/* The entropy goes through SHA256 before it is written */
++		v5->t_ctl = cpu_to_le32(flow | CE_V5_HASH_LAST | CE_V5_HASH_INT);
++		v5->t_cmd = cpu_to_le32(CE_V5_CMD_TRNG | CE_V5_CMD_SHA256);
++		ce_v5_set_addr(v5->t_sg[0].dst_addr, dma_dst);
++		v5->t_sg[0].dst_len = cpu_to_le32(todo);
++		goto run;
++	}
+ 
+ 	cet->t_id = cpu_to_le32(flow);
+ 	common = ce->variant->trng | CE_COMM_INT;
+@@ -80,7 +91,8 @@ static int sun8i_ce_trng_read(struct hwrng *rng, void *data, size_t max, bool wa
+ 	cet->t_dst[0].addr = desc_addr_val_le32(ce, dma_dst);
+ 	cet->t_dst[0].len = cpu_to_le32(todo / 4);
+ 
+-	err = sun8i_ce_run_task(ce, 3, "TRNG");
++run:
++	err = sun8i_ce_run_task(ce, 3, CE_TLR_V5_HASH, "TRNG");
+ 	mutex_unlock(&ce->rnglock);
+ 
+ 	pm_runtime_put(ce->dev);
+diff --git a/drivers/crypto/allwinner/sun8i-ce/sun8i-ce.h b/drivers/crypto/allwinner/sun8i-ce/sun8i-ce.h
+index 468d99bf5..1a856bddf 100644
+--- a/drivers/crypto/allwinner/sun8i-ce/sun8i-ce.h
++++ b/drivers/crypto/allwinner/sun8i-ce/sun8i-ce.h
+@@ -13,6 +13,7 @@
+ #include <linux/debugfs.h>
+ #include <linux/crypto.h>
+ #include <linux/hw_random.h>
++#include <linux/unaligned.h>
+ #include <crypto/internal/hash.h>
+ #include <crypto/md5.h>
+ #include <crypto/sha1.h>
+@@ -32,6 +33,16 @@
+ #define CE_CDAR	0x28
+ #define CE_TPR	0x2C
+ 
++/* Registers and bits of the engine with 40 bit addresses (A733) */
++#define CE_TDQ_HIGH		0x04
++#define CE_LPC			0xD0
++#define CE_LPC_DOUBLE_ENTROPY	BIT(1)
++#define CE_TLR_V5_SYMM		BIT(0)
++#define CE_TLR_V5_HASH		BIT(10)
++/* Two status bits for each flow: 1 is done, 2 is failed */
++#define CE_ISR_V5_MASK(flow)	(0x3 << (2 * (flow)))
++#define CE_ISR_V5_FAIL(flow)	(0x2 << (2 * (flow)))
++
+ /* Used in struct ce_task */
+ /* ce_task common */
+ #define CE_ENCRYPTION		0
+@@ -92,6 +103,13 @@
+ #define ESR_H5	3
+ #define ESR_H6	4
+ #define ESR_D1	5
++#define ESR_A733	6
++
++/* Error codes of the A733, these are numbers and not a bit field */
++#define CE_ERR_V5_ALGO_NOTSUP	0x01
++#define CE_ERR_V5_KEYSRAM	0x11
++#define CE_ERR_V5_KEYLADDER	0x21
++#define CE_ERR_V5_DATALEN	0x31
+ 
+ #define CE_DIE_ID_SHIFT	16
+ #define CE_DIE_ID_MASK	0x07
+@@ -134,6 +152,9 @@ struct ce_clock {
+  * @ce_clks:	list of clocks needed by this variant
+  * @esr:	The type of error register
+  * @trng:	The CE_ALG_XXX value for the TRNG
++ * @desc_v5:	The descriptors have 40 bit byte addresses, and hash and RNG tasks
++ *		have a layout of their own
++ * @always_on:	Do not gate and reset the engine when it is idle
+  */
+ struct ce_variant {
+ 	char alg_cipher[CE_ID_CIPHER_MAX];
+@@ -146,6 +167,8 @@ struct ce_variant {
+ 	struct ce_clock ce_clks[CE_MAX_CLOCKS];
+ 	int esr;
+ 	unsigned char trng;
++	bool desc_v5;
++	bool always_on;
+ };
+ 
+ struct sginfo {
+@@ -172,6 +195,72 @@ struct ce_task {
+ 	__le32 reserved[3];
+ } __packed __aligned(8);
+ 
++/*
++ * Task descriptors of the A733. The structure of these descriptors can be found
++ * in the user manual, sections 19.1.4.14 and 19.1.4.15. All lengths are in bytes
++ * except the data length of a hash, which is in bits.
++ */
++struct sginfo_v5 {
++	u8 src_addr[5];
++	u8 dst_addr[5];
++	u8 reserved[2];
++	__le32 src_len;
++	__le32 dst_len;
++} __packed;
++
++struct ce_task_v5 {
++	__le32 t_id;
++	__le32 t_common_ctl;
++	__le32 t_sym_ctl;
++	__le32 t_asym_ctl;
++	u8 t_key[5];
++	u8 t_iv[5];
++	u8 t_ctr[5];
++	u8 reserved0;
++	__le32 t_dlen;
++	struct sginfo_v5 t_sg[MAX_SG];
++	u8 next_sg[5];
++	u8 next_task[5];
++	u8 reserved1[2];
++	__le32 reserved2[3];
++} __packed;
++
++#define CE_V5_SYM_CTR_128	(3 << 2)
++
++struct ce_hash_task_v5 {
++	__le32 t_ctl;
++	__le32 t_cmd;
++	__le32 t_dlen;
++	u8 t_dlen_high;
++	u8 t_key[5];
++	u8 t_iv[5];
++	u8 reserved0;
++	struct sginfo_v5 t_sg[MAX_SG];
++	u8 next_sg[5];
++	u8 next_task[5];
++	u8 reserved1[2];
++	/* The total length is big endian by words, the last one has bits 31:0 */
++	__le32 t_total_len[3];
++} __packed;
++
++#define CE_V5_HASH_LAST		BIT(12)
++#define CE_V5_HASH_INT		BIT(16)
++#define CE_V5_CMD_SHA256	3
++#define CE_V5_CMD_TRNG		(2 << 8)
++
++/*
++ * struct ce_flow_mem - DMA memory of one flow
++ * @next_iv:	where the A733 writes the IV of the block that follows the request
++ */
++struct ce_flow_mem {
++	union {
++		struct ce_task task;
++		struct ce_task_v5 task_v5;
++		struct ce_hash_task_v5 hash_v5;
++	};
++	u8 next_iv[AES_BLOCK_SIZE] __aligned(8);
++};
++
+ /*
+  * struct sun8i_ce_flow - Information used by each flow
+  * @engine:	ptr to the crypto_engine for this flow
+@@ -243,6 +332,12 @@ static inline __le32 desc_addr_val_le32(struct sun8i_ce_dev *dev,
+ 	return cpu_to_le32(desc_addr_val(dev, addr));
+ }
+ 
++static inline void ce_v5_set_addr(u8 *field, dma_addr_t addr)
++{
++	put_unaligned_le32(lower_32_bits(addr), field);
++	field[4] = upper_32_bits(addr);
++}
++
+ /*
+  * struct sun8i_cipher_req_ctx - context for a skcipher request
+  * @op_dir:		direction (encrypt vs decrypt) for this request
+@@ -362,7 +457,8 @@ int sun8i_ce_skencrypt(struct skcipher_request *areq);
+ 
+ int sun8i_ce_get_engine_number(struct sun8i_ce_dev *ce);
+ 
+-int sun8i_ce_run_task(struct sun8i_ce_dev *ce, int flow, const char *name);
++/* @type is the CE_TLR_V5_ value for the task, the other engines read it from the task */
++int sun8i_ce_run_task(struct sun8i_ce_dev *ce, int flow, u32 type, const char *name);
+ 
+ int sun8i_ce_hash_init_tfm(struct crypto_ahash *tfm);
+ void sun8i_ce_hash_exit_tfm(struct crypto_ahash *tfm);
+-- 
+2.43.0
+

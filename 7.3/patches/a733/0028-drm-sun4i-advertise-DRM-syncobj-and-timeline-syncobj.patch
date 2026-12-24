@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Djair Guilherme da Silva Junior <djair.jr@gmail.com>
+Date: Thu, 24 Dec 2026 14:36:05 +0000
+Subject: [PATCH] drm/sun4i: advertise DRM syncobj and timeline syncobj support
+
+mutter offers explicit sync screen-cast buffers only when the display device
+reports DRM_CAP_SYNCOBJ_TIMELINE, and gnome-remote-desktop requires them.
+Without this the RDP client shows a white rectangle.
+
+[Same change as patches/0032 of the rdp-vulkan branch, for sun4i-drm.]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/gpu/drm/sun4i/sun4i_drv.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/sun4i/sun4i_drv.c b/drivers/gpu/drm/sun4i/sun4i_drv.c
+index dc5226dee..febda0bed 100644
+--- a/drivers/gpu/drm/sun4i/sun4i_drv.c
++++ b/drivers/gpu/drm/sun4i/sun4i_drv.c
+@@ -45,7 +45,8 @@ static int drm_sun4i_gem_dumb_create(struct drm_file *file_priv,
+ DEFINE_DRM_GEM_DMA_FOPS(sun4i_drv_fops);
+ 
+ static const struct drm_driver sun4i_drv_driver = {
+-	.driver_features	= DRIVER_GEM | DRIVER_MODESET | DRIVER_ATOMIC,
++	.driver_features	= DRIVER_GEM | DRIVER_MODESET | DRIVER_ATOMIC |
++				  DRIVER_SYNCOBJ | DRIVER_SYNCOBJ_TIMELINE,
+ 
+ 	/* Generic Operations */
+ 	.fops			= &sun4i_drv_fops,
+-- 
+2.43.0
+
