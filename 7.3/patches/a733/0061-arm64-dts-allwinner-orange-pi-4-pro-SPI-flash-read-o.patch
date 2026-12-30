@@ -1,0 +1,64 @@
+From 9754d16e5283cd5b3ae34b02d5fa6d0323d4add9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 21:08:59 +0000
+Subject: [PATCH] arm64: dts: allwinner: orange-pi-4-pro: SPI flash read-only
+ and without DMA
+
+On the board, 7.3 timed out on RX DMA when reading mtdblock0 (512-byte
+transfers at 8 MHz, SPI transfer failed: -110) from 12 to 44 s after start,
+which stalled the boot. Only reads, no write or erase. At 8 MHz the FIFO is
+enough, so leave DMA off for this controller. The vendor driver programs the
+RX DMA differently (4-byte width for 512-byte reads, burst 4, RX trigger at
+half the FIFO; spi-sun6i uses 1-byte width, burst 8); which part the A733
+DMA refuses is still open.
+
+The flash holds boot0, ATF and the UEFI firmware, so the whole 16 MiB is one
+read-only partition: Linux can read it and never writes it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../allwinner/sun60i-a733-orangepi-4-pro.dts  | 20 +++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+index 105a8a20e..8fab08cdc 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+@@ -1016,6 +1016,13 @@ &rtc {
+ &spi0 {
+ 	pinctrl-names = "default";
+ 	pinctrl-0 = <&spi0_pc_pins>, <&spi0_cs_pin>;
++	/*
++	 * Reads through RX DMA time out on this controller (512-byte reads of
++	 * mtdblock0 at 8 MHz, seen on the board with 7.3). At 8 MHz the FIFO
++	 * is fast enough, so the flash is read without DMA.
++	 */
++	/delete-property/ dmas;
++	/delete-property/ dma-names;
+ 	status = "okay";
+ 
+ 	/* Boot flash: boot0, ATF and the UEFI firmware live here */
+@@ -1023,6 +1030,19 @@ flash@0 {
+ 		compatible = "jedec,spi-nor";
+ 		reg = <0>;
+ 		spi-max-frequency = <8000000>;
++
++		/* The system never writes the boot firmware: updates go through the EDK2 tools */
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			partition@0 {
++				label = "firmware";
++				reg = <0x0 0x1000000>;
++				read-only;
++			};
++		};
+ 	};
+ };
+ 
+-- 
+2.43.0
+

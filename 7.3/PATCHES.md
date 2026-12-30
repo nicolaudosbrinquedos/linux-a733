@@ -2,7 +2,7 @@
 
 | Set | Used | State |
 |---|---|---|
-| [Our patches](#our-patches) (`patches/a733/`) | 60 of 60 | Compiled; partial boots on the board on 2026-12-30; 0055 to 0060 not run yet |
+| [Our patches](#our-patches) (`patches/a733/`) | 61 of 61 | Compiled; partial boots on the board on 2026-12-30; 0055 to 0061 not run yet, 0060 seen once |
 | [Armbian A733 series](#armbian-series) (`patches/armbian/`) | 237 of 238 | Compiled; not run on the Orange Pi 4 Pro |
 | [WiFi driver aic8800](#wifi-driver-aic8800) | 32 of the package plus 1 of ours | Compiled; not run on the board |
 | [Mesa 26.3.1](#mesa) (`../mesa/`) | 15 of 15 | Ran on the board with 6.18; not run with 7.3 |
@@ -74,6 +74,7 @@
 | [`0058`](patches/a733/0058-clk-sunxi-ng-a733-Keep-the-PLLs-inside-their-VCO-ran.patch) | GPU, video, NPU, display and audio PLLs stay inside the VCO range (GPU 1008 MHz = 2016 MHz / 2) | A733 User Manual V1.00, table 4-2; Allwinner BSP limits | – |
 | [`0059`](patches/a733/0059-drm-sun4i-a733-hdmi-phy-Calculate-the-PLL-for-54-MHz.patch) | HDMI: 54 MHz is calculated, the vendor table entry put the VCO at 702 MHz | A733 User Manual V1.00, table 4-2 | – |
 | [`0060`](patches/a733/0060-PCI-dwc-sun60i-a733-Request-the-speed-change-again-o.patch) | NVMe found on every boot: speed change requested again once the link is up, as the vendor driver does | Allwinner BSP `sunxi_pcie_host_speed_change`; our 6.18 `0031` | – |
+| [`0061`](patches/a733/0061-arm64-dts-allwinner-orange-pi-4-pro-SPI-flash-read-o.patch) | SPI flash read-only and read without DMA (RX DMA timed out and stalled the boot) | boot log of the board | – |
 
 ## Where the 6.18 patches went
 
