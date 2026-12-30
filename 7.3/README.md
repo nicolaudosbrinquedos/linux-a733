@@ -19,7 +19,7 @@ sudo apt install build-essential gcc-aarch64-linux-gnu flex bison bc libssl-dev 
 | `build.sh` | Fetches the pinned sources, applies the patches, checks the resulting tree hash, builds |
 | `PATCHES.md` | Every patch: what it is for, where it comes from, and where the 6.18 patches went |
 | `patches/armbian/` | The A733 series of [armbian/build](https://github.com/armbian/build) at `3342199` (`sun60iw2-7.3`), in the order of `series`: 237 of its 238 patches |
-| `patches/a733/` | Our 51 patches on top: board device tree, overlays, `orangepi4pro_defconfig`, vendor drivers, fixes |
+| `patches/a733/` | Our 52 patches on top: board device tree, overlays, `orangepi4pro_defconfig`, vendor drivers, fixes |
 | `aic8800/` | WiFi driver: the patches used from the driver's own repository (`series`) and one of ours |
 | `merge-dtb.sh` | Merges overlays into the board DTB; the firmware does not apply overlays |
 | `userspace/` | Xorg configuration and udev rule for the new display driver; they also work with 6.18 |
@@ -34,7 +34,7 @@ while the A733 manual (18.14.6.1) and mainline (`04b93ac5f082`, tested on an Ora
 |---|---|
 | HDMI, HDMI audio | sun4i-drm and dw-hdmi (Armbian series); I2S from our device tree; `0046` calculates the PLL for modes that the table lacks, such as 1366x768 at 85.5 MHz (same fix as in U-Boot) |
 | MIPI DSI, 10.1" panel with touch | sun4i-drm, sun6i-mipi-dphy and panel-ilitek-ili9881c, extended here; overlay `lcd` |
-| Cameras (IMX219, OV13850) | Allwinner VIN, ported here; overlays `cam1`, `cam2` |
+| Cameras (IMX219, OV13850, OV5647) | Allwinner VIN, ported here; overlays `cam1`, `cam2`, `cam1-ov5647` |
 | Video decoder and encoder (Cedar) | Allwinner driver, ported here; needs the libcedarc user space |
 | G2D, deinterlacer | Allwinner drivers, ported here |
 | IOMMU of those engines, 40-pin PWM | Allwinner drivers, ported here |
@@ -58,7 +58,8 @@ Everything on the 40-pin header is off in the base DTB, as on the vendor image. 
 |---|---|
 | `lcd` | 10.1" MIPI panel, backlight and touch |
 | `cam1` | Uses PB9/PB10 (I2C8). The debug console is on PB0/PB1, so both work together |
-| `cam2` | Works together with `cam1` |
+| `cam1-ov5647` | Raspberry Pi camera module V1.3 on CAM1, instead of `cam1`. The connector has the 15 signals of the Raspberry Pi one in the same order (schematic V1.3.2, sheet 10). Not tested on the board |
+| `cam2` | Works together with `cam1` or `cam1-ov5647` |
 | `emmc` | Only with a working module: a dead one costs about 35 s per boot. HS200 |
 | `emmc-hs400` | On top of `emmc`. Test it on a module that holds nothing you need: if the mode fails, the card is not detected at all |
 | `usb-device` | The blue port as a USB 2.0 device (adb) instead of a host. **Connect the cable to the other computer only after this kernel has started:** the port feeds 5 V until then. The black port below shares that 5 V switch and goes off too. The USB-C port is power only |
@@ -99,9 +100,10 @@ started from PB0/PB1 with function 2, which is UART2: a wrong function, not wron
 `build.sh`:
 
 ```sh
-install -m 644 work/out/arch/arm64/boot/Image /boot/efi/vmlinuz-73
-install -m 644 work/dtb/sun60i-a733-orangepi-4-pro.dtb /boot/efi/opi4pro-73.dtb   # or the output of merge-dtb.sh
+cp work/out/arch/arm64/boot/Image /boot/efi/vmlinuz-73
+cp work/dtb/sun60i-a733-orangepi-4-pro.dtb /boot/efi/opi4pro-73.dtb   # or the output of merge-dtb.sh
 cp -a work/modules/lib/modules/7.3.11-a733 /usr/lib/modules/
+depmod -a 7.3.11-a733
 install -m 644 userspace/62-a733-display.rules /etc/udev/rules.d/
 install -m 644 userspace/20-a733-display.conf /etc/X11/xorg.conf.d/                # replaces the file of the image
 udevadm control --reload && udevadm trigger --subsystem-match=drm
@@ -116,7 +118,7 @@ Add this entry **after** the existing one, with the same `root=` value, to both 
 
 ```
 menuentry "Ubuntu - Linux 7.3 (test)" {
-    linux /vmlinuz-73 root=PARTUUID=<your PARTUUID> rootwait=60 rootfstype=ext4 console=tty1 console=ttyS0,115200 earlycon=uart8250,mmio32,0x02500000 clk_ignore_unused pd_ignore_unused regulator_ignore_unused video=HDMI-A-1:e powervr.timestamps=0
+    linux /vmlinuz-73 root=PARTUUID=<your PARTUUID> rootwait=60 rootfstype=ext4 cma=512M coherent_pool=2M swiotlb=65536 console=tty1 console=ttyS0,115200 earlycon=uart8250,mmio32,0x02500000 clk_ignore_unused pd_ignore_unused regulator_ignore_unused video=HDMI-A-1:e powervr.timestamps=0
     devicetree /opi4pro-73.dtb
 }
 ```
@@ -128,9 +130,8 @@ a later boot to test the timestamps.
 For a test session with someone at the board, 7.3 can be the default (`set default=1`, `set timeout=30`) with 6.18 in the menu. Do
 not add `panic=` then: the board would restart into 7.3 again and again, and the message would be lost. Put the default back to 6.18
 at the end. No initrd is needed: NVMe, SD, USB storage and ext4 are built in. `schedutil`
-is the default governor. The Armbian port also passes `swiotlb=65536 coherent_pool=2M` and
-`usb-storage.quirks=0x2537:0x1066:u,0x2537:0x1068:u`; the 6.18 entry never needed them, so add them only for DMA allocation
-errors or for a drive with that USB ID.
+is the default governor. The live 6.18 entry of the board image
+also passes `cma=512M coherent_pool=2M swiotlb=65536` and two `usb-storage.quirks`; keep them.
 
 These parts of the 6.18 installation serve 7.3 without changes: GPU firmware (`/usr/lib/firmware/powervr`), WiFi firmware
 (`/usr/lib/firmware/aic8800d80`), Mesa, Bluetooth service, Ethernet LED script. `a733-board-init.service` drives
@@ -176,6 +177,13 @@ Boot with the 6.18 entry still in GRUB. Then, in this order: boot and NVMe, HDMI
 address as on 6.18, also after a second boot), RTC (`dmesg | grep hym8563` must say `registered as rtc0`), WiFi, Bluetooth, GPU, HDMI audio,
 speaker and headphones, Cedar, NPU, panel, cameras. The camera image processing (exposure, white balance) runs in an Allwinner user space
 library that is not part of the kernel.
+
+## Test programs
+
+`board/kt-g2d.c`, `board/kt-di.c` and `board/kt-crypto.py` compare the G2D, the deinterlacer and the crypto engine with the CPU.
+Build the first two with `-static`, next to `sunxi-g2d.h` and `sunxi_di.h` of the patched kernel. `board/pb8.py` is the USB hub
+test above and undoes its change. `board/grubedit.py` adds the 7.3 entry to the `grub.cfg` of the edk2-a733 image, first or
+last in the menu; with 7.3 first, an empty file `usar-618` on a USB stick selects 6.18 when no keyboard is at hand.
 
 ## Open points
 

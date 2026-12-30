@@ -49,3 +49,4 @@
 0049-arm64-dts-allwinner-orange-pi-4-pro-Add-the-network-.patch
 0050-arm64-defconfig-orangepi4pro-room-for-the-UARTs-of-t.patch
 0051-arm64-dts-allwinner-orange-pi-4-pro-Add-the-HYM8563-.patch
+0052-media-sunxi-vin-Add-the-OV5647-sensor-and-its-CAM1-o.patch
