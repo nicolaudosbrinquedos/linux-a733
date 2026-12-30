@@ -116,18 +116,28 @@ Add this entry **after** the existing one, with the same `root=` value, to both 
 
 ```
 menuentry "Ubuntu - Linux 7.3 (test)" {
-    linux /vmlinuz-73 root=PARTUUID=<your PARTUUID> rootwait rootfstype=ext4 console=tty1 console=ttyS0,115200 earlycon=uart8250,mmio32,0x02500000 clk_ignore_unused pd_ignore_unused regulator_ignore_unused video=HDMI-A-1:e
+    linux /vmlinuz-73 root=PARTUUID=<your PARTUUID> rootwait=60 panic=15 rootfstype=ext4 console=tty1 console=ttyS0,115200 earlycon=uart8250,mmio32,0x02500000 clk_ignore_unused pd_ignore_unused regulator_ignore_unused video=HDMI-A-1:e powervr.timestamps=0
     devicetree /opi4pro-73.dtb
 }
 ```
 
-These are the parameters of the 6.18 entry. No initrd is needed: NVMe, SD, USB storage and ext4 are built in. `schedutil`
+These are the parameters of the 6.18 entry plus three for the first boots: `rootwait=60 panic=15` restarts the board, into the
+default 6.18 entry, when the root disk does not appear or the kernel panics; `powervr.timestamps=0` gives Mesa the same kernel
+interface as the 6.18 module in use. Remove the last one in a later boot to test the timestamps. Do not make 7.3 the default through
+a flag file: this GRUB cannot clear it, so a kernel that hangs would be started again each time. No initrd is needed: NVMe, SD, USB storage and ext4 are built in. `schedutil`
 is the default governor. The Armbian port also passes `swiotlb=65536 coherent_pool=2M` and
 `usb-storage.quirks=0x2537:0x1066:u,0x2537:0x1068:u`; the 6.18 entry never needed them, so add them only for DMA allocation
 errors or for a drive with that USB ID.
 
 These parts of the 6.18 installation serve 7.3 without changes: GPU firmware (`/usr/lib/firmware/powervr`), WiFi firmware
-(`/usr/lib/firmware/aic8800d80`), Mesa, Bluetooth service, Ethernet LED script. Disable `a733-board-init.service` for 7.3: it drives PB8.
+(`/usr/lib/firmware/aic8800d80`), Mesa, Bluetooth service, Ethernet LED script. `a733-board-init.service` drives
+PB8 and must not run on 7.3; this drop-in keeps it on 6.18:
+
+```sh
+mkdir -p /etc/systemd/system/a733-board-init.service.d
+printf '[Unit]\nConditionKernelVersion=<7\n' > /etc/systemd/system/a733-board-init.service.d/6.18-only.conf
+systemctl daemon-reload
+```
 
 ## User space
 
