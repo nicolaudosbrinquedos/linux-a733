@@ -1,0 +1,32 @@
+#!/bin/bash
+# Root side of the 7.3 test session. Started by kt73.path when /home/ubuntu/kt73/pedido appears; that file holds
+# ONE of the names below and nothing else is run. Removed by the name "remover". Output: /home/ubuntu/kt73/log/.
+set -u
+H=/home/ubuntu/kt73; L=/usr/local/lib/kt73; E=/boot/efi; G=$E/EFI/BOOT/grub.cfg
+[ -f $H/pedido ] && [ ! -L $H/pedido ] || exit 0
+n=$(head -c 40 $H/pedido | tr -cd 'a-z0-9-'); rm -f $H/pedido
+grub() { python3 -I $L/grubedit.py $L/grub.cfg.orig $G.tmp "$@" && mv $G.tmp $G && sync && grep -nE 'menuentry|timeout=|vmlinuz-73' $G; }
+dtb() { cp "$L/$1" $E/opi4pro-73.dtb.tmp && mv $E/opi4pro-73.dtb.tmp $E/opi4pro-73.dtb && sync && sha256sum $E/opi4pro-73.dtb; }
+run() {
+  case $n in
+    estado) uname -a; cat /proc/cmdline; systemctl --failed --no-pager; dmesg --color=never;;
+    clocks) mount | grep -q debugfs || mount -t debugfs none /sys/kernel/debug
+            grep -iE 'gpu|dsu|cpu|hdmi|ve |npu|g2d|di ' /sys/kernel/debug/clk/clk_summary; cat /sys/kernel/debug/regulator/regulator_summary
+            cat /sys/kernel/debug/sun8i-ce/stats 2>/dev/null;;
+    roteiro) timeout -k 10 1500 bash $L/roteiro.sh;;
+    g2d|di) timeout -k 5 60 $L/kt-$n; dmesg --color=never | tail -15;;
+    cripto) modprobe -a sun8i-ce algif_hash algif_skcipher; timeout -k 5 120 python3 -I $L/kt-crypto.py; grep -A12 -c sun8i-ce /proc/crypto; dmesg --color=never | tail -15;;
+    rtc)    hwclock --show; cat /sys/class/rtc/rtc*/name; dmesg --color=never | grep -i rtc;;
+    sd)     for d in /dev/mmcblk[0-9]; do [ -b $d ] && cat /sys/kernel/debug/mmc${d#/dev/mmcblk}/ios && timeout -k 5 60 dd if=$d of=/dev/null bs=4M count=64 iflag=direct; done;;
+    pf)     python3 -I -c 'import mmap,os,struct;f=os.open("/dev/mem",os.O_RDONLY|os.O_SYNC);m=mmap.mmap(f,4096,mmap.MAP_SHARED,mmap.PROT_READ,offset=0x02000000);v=struct.unpack("<I",m[0x48:0x4c])[0];print(hex(v),"bits 5:4 =",(v>>4)&3)';;
+    wdt)    sync; echo "vigia: a placa deve reiniciar sozinha"; systemctl stop kt73.path; exec 9>/dev/watchdog; echo a >&9; sleep 60;;
+    dtb-base) dtb opi4pro-73-base.dtb;; dtb-full) dtb opi4pro-73-full.dtb;; dtb-lcd) dtb opi4pro-73-full-cam2-lcd.dtb;;
+    dtb-spi) dtb opi4pro-73-spi-usbdev.dtb;; dtb-emmc) dtb opi4pro-73-emmc.dtb;;
+    padrao-73) grub 73 powervr.timestamps=0;; padrao-73-ts) grub 73;; padrao-618) grub 618;;
+    reiniciar) sync; systemctl --no-block reboot; sleep 90; sync; reboot -f;;
+    remover) grub 618; systemctl disable --now kt73.path; rm -f /etc/systemd/system/kt73.{path,service}; systemctl daemon-reload; echo "servico removido";;
+    *) echo "nome desconhecido";;
+  esac
+}
+o=$H/log/$n-$(uname -r)-$(date +%H%M%S).log
+run 2>&1 | head -c 2000000 > "$o"; echo "fim ${PIPESTATUS[0]}" >> "$o"; chown ubuntu:ubuntu "$o"
