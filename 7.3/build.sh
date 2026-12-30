@@ -17,7 +17,7 @@
 set -euo pipefail
 KERNEL_GIT=${KERNEL_GIT:-https://gitlab.com/linux-kernel/stable.git}
 KERNEL_COMMIT=5e357b17c0c27529e0b1b9f1cf9abac3050b4d6f
-KERNEL_TREE=36ea6f92e8a6f60141bd2e35ba0dc27da5cdbac2
+KERNEL_TREE=059b07de0aef6e524d5961b0aca2f0ed0082867b
 AIC_GIT=https://github.com/radxa-pkg/aic8800.git
 AIC_COMMIT=d0b8883ce132d1d80b81ba1677a62ddf1f1d2cd9
 BOARD=sun60i-a733-orangepi-4-pro

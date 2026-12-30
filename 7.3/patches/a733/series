@@ -57,3 +57,4 @@
 0057-arm64-dts-allwinner-orange-pi-4-pro-GPU-and-WiFi-clo.patch
 0058-clk-sunxi-ng-a733-Keep-the-PLLs-inside-their-VCO-ran.patch
 0059-drm-sun4i-a733-hdmi-phy-Calculate-the-PLL-for-54-MHz.patch
+0060-PCI-dwc-sun60i-a733-Request-the-speed-change-again-o.patch

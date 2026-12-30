@@ -1,0 +1,93 @@
+From 6ffbe896c29cfe47f1f434cc56a1b238186dda35 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 20:51:46 +0000
+Subject: [PATCH] PCI: dwc: sun60i-a733: Request the speed change again once
+ the link is up
+
+Two of three boots on an Orange Pi 4 Pro left the link at 2.5 GT/s with no
+device behind the root port, so the NVMe root disk was not found. The core
+sets the directed speed change before training, and that does not always
+happen. The vendor driver (sunxi_pcie_host_speed_change) requests it again
+once the link is up and waits for it; 6.18 with that driver finds the SSD at
+8 GT/s on every boot. Do the same.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/pci/controller/dwc/pcie-sun60i-a733.c | 45 ++++++++++++++++++-
+ 1 file changed, 44 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/pci/controller/dwc/pcie-sun60i-a733.c b/drivers/pci/controller/dwc/pcie-sun60i-a733.c
+index 46b0caefd..95b864b85 100644
+--- a/drivers/pci/controller/dwc/pcie-sun60i-a733.c
++++ b/drivers/pci/controller/dwc/pcie-sun60i-a733.c
+@@ -5,6 +5,7 @@
+  * Copyright (C) 2026 Jernej Skrabec <jernej.skrabec@gmail.com>
+  */
+ 
++#include <linux/bitfield.h>
+ #include <linux/clk.h>
+ #include <linux/delay.h>
+ #include <linux/gpio/consumer.h>
+@@ -71,6 +72,46 @@ static bool sun60i_pcie_status_up(struct sun60i_pcie *pcie)
+ 	       (SII_RDLH_LINK_UP | SII_SMLH_LINK_UP);
+ }
+ 
++/*
++ * The link trains at 2.5 GT/s first. The speed change that the core requests
++ * before training does not always happen, and the SSD is then not found. Ask
++ * for it again once the link is up and wait until it is done, as the vendor
++ * driver does (sunxi_pcie_host_speed_change).
++ */
++static void sun60i_pcie_speed_change(struct dw_pcie *pci)
++{
++	u8 cap = dw_pcie_find_capability(pci, PCI_CAP_ID_EXP);
++	u32 val;
++	int i;
++
++	if (!cap || pci->max_link_speed < 2 ||
++	    FIELD_GET(PCI_EXP_LNKSTA_CLS,
++		      dw_pcie_readw_dbi(pci, cap + PCI_EXP_LNKSTA)) >= pci->max_link_speed)
++		return;
++
++	dw_pcie_dbi_ro_wr_en(pci);
++	val = dw_pcie_readl_dbi(pci, PCIE_LINK_WIDTH_SPEED_CONTROL);
++	dw_pcie_writel_dbi(pci, PCIE_LINK_WIDTH_SPEED_CONTROL,
++			   val & ~PORT_LOGIC_SPEED_CHANGE);
++	dw_pcie_writel_dbi(pci, PCIE_LINK_WIDTH_SPEED_CONTROL,
++			   val | PORT_LOGIC_SPEED_CHANGE);
++	for (i = 0; i < 100; i++) {
++		if (!(dw_pcie_readl_dbi(pci, PCIE_LINK_WIDTH_SPEED_CONTROL) &
++		      PORT_LOGIC_SPEED_CHANGE))
++			break;
++		usleep_range(900, 1100);
++	}
++	dw_pcie_dbi_ro_wr_dis(pci);
++
++	for (i = 0; i < 80 && !sun60i_pcie_link_up(pci); i++)
++		msleep(10);
++	msleep(100);
++
++	dev_info(pci->dev, "speed change %s, Gen.%u\n", i < 80 ? "done" : "failed, link down",
++		 (unsigned int)FIELD_GET(PCI_EXP_LNKSTA_CLS,
++					 dw_pcie_readw_dbi(pci, cap + PCI_EXP_LNKSTA)));
++}
++
+ static int sun60i_pcie_start_link(struct dw_pcie *pci)
+ {
+ 	struct sun60i_pcie *pcie = to_sun60i_pcie(pci);
+@@ -87,8 +128,10 @@ static int sun60i_pcie_start_link(struct dw_pcie *pci)
+ 	msleep(200);
+ 	for (i = 0; i < 80 && !sun60i_pcie_link_up(pci); i++)
+ 		msleep(10);
+-	if (sun60i_pcie_link_up(pci))
++	if (sun60i_pcie_link_up(pci)) {
+ 		msleep(300);
++		sun60i_pcie_speed_change(pci);
++	}
+ 
+ 	return 0;
+ }
+-- 
+2.43.0
+
