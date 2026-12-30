@@ -1,0 +1,68 @@
+From 59ec6750f72a94f7ccbcca1c40aab2358b09fbb5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 20:23:44 +0000
+Subject: [PATCH] arm64: dts: allwinner: orange-pi-4-pro: GPU and WiFi clocks
+ of the 6.18 kernel
+
+Hold the GPU at 1008 MHz and run the WiFi module at 50 MHz high speed, what
+the 6.18 kernel does on this board.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../allwinner/sun60i-a733-orangepi-4-pro.dts  | 22 +++++++++++--------
+ 1 file changed, 13 insertions(+), 9 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+index b92f51c45..105a8a20e 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+@@ -380,18 +380,22 @@ channel@4 {
+ };
+ 
+ &gpu {
++	assigned-clocks = <&ccu CLK_PLL_GPU0>, <&ccu CLK_GPU0>;
++	assigned-clock-parents = <0>, <&ccu CLK_PLL_GPU0>;
++	assigned-clock-rates = <1008000000>, <1008000000>;
+ 	power-supply = <&reg_dcdc4>;
+ 	status = "okay";
+ };
+ 
+ /*
+  * The GPU rail stays at the 800 mV set by the firmware. 1008 MHz at this
+- * voltage was measured on this board (6.18 and the vendor 6.6 kernel).
++ * voltage was measured on this board (6.18 and the vendor 6.6 kernel). Hold it
++ * there, as both of those kernels do.
+  */
+ &gpu_opp_table {
+-	opp-800000000 {
+-		opp-microvolt = <800000>;
+-	};
++	/delete-node/ opp-400000000;
++	/delete-node/ opp-600000000;
++	/delete-node/ opp-800000000;
+ 
+ 	opp-1008000000 {
+ 		opp-microvolt = <800000>;
+@@ -501,13 +505,13 @@ &mmc1 {
+ 	vqmmc-supply = <&reg_bldo5>;
+ 	mmc-pwrseq = <&wifi_pwrseq>;
+ 	/*
+-	 * The vendor kernel tunes the module at 200 MHz on this board, and it
+-	 * keeps DDR50 off for this chip.
++	 * High speed at 50 MHz, what the 6.18 kernel uses on this board, and
++	 * what was measured without data errors there.
+ 	 */
+-	max-frequency = <200000000>;
++	max-frequency = <50000000>;
+ 	bus-width = <4>;
+-	sd-uhs-sdr50;
+-	sd-uhs-sdr104;
++	cap-sd-highspeed;
++	cap-sdio-irq;
+ 	non-removable;
+ 	keep-power-in-suspend;
+ 	no-mmc;
+-- 
+2.43.0
+

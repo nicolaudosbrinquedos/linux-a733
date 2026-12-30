@@ -1,0 +1,28 @@
+From 6a7ebbc0c7cc8fc23d46b87ad250bcb8820a360b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 20:23:43 +0000
+Subject: [PATCH] media: sunxi: g2d: export the module alias
+
+Without MODULE_DEVICE_TABLE the module is never loaded for its device.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/media/platform/sunxi/g2d-bsp/g2d_rcq/g2d.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/media/platform/sunxi/g2d-bsp/g2d_rcq/g2d.c b/drivers/media/platform/sunxi/g2d-bsp/g2d_rcq/g2d.c
+index 646dda2a3..3033cb3e9 100644
+--- a/drivers/media/platform/sunxi/g2d-bsp/g2d_rcq/g2d.c
++++ b/drivers/media/platform/sunxi/g2d-bsp/g2d_rcq/g2d.c
+@@ -1654,6 +1654,7 @@ static const struct of_device_id sunxi_g2d_match[] = {
+ 	{.compatible = "allwinner,sunxi-g2d",},
+ 	{},
+ };
++MODULE_DEVICE_TABLE(of, sunxi_g2d_match);
+ 
+ static struct platform_driver g2d_driver = {
+ 	.probe = g2d_probe,
+-- 
+2.43.0
+

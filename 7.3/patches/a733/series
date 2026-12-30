@@ -52,3 +52,8 @@
 0052-media-sunxi-vin-Add-the-OV5647-sensor-and-its-CAM1-o.patch
 0053-dmaengine-sun6i-complete-the-right-channel-on-the-A7.patch
 0054-arm64-dts-allwinner-orange-pi-4-pro-Keep-the-DSU-at-.patch
+0055-media-sunxi-g2d-export-the-module-alias.patch
+0056-arm64-dts-allwinner-a733-Add-the-interrupts-of-I2S3-.patch
+0057-arm64-dts-allwinner-orange-pi-4-pro-GPU-and-WiFi-clo.patch
+0058-clk-sunxi-ng-a733-Keep-the-PLLs-inside-their-VCO-ran.patch
+0059-drm-sun4i-a733-hdmi-phy-Calculate-the-PLL-for-54-MHz.patch

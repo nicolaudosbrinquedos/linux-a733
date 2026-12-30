@@ -19,7 +19,7 @@ sudo apt install build-essential gcc-aarch64-linux-gnu flex bison bc libssl-dev 
 | `build.sh` | Fetches the pinned sources, applies the patches, checks the resulting tree hash, builds |
 | `PATCHES.md` | Every patch: what it is for, where it comes from, and where the 6.18 patches went |
 | `patches/armbian/` | The A733 series of [armbian/build](https://github.com/armbian/build) at `3342199` (`sun60iw2-7.3`), in the order of `series`: 237 of its 238 patches |
-| `patches/a733/` | Our 54 patches on top: board device tree, overlays, `orangepi4pro_defconfig`, vendor drivers, fixes |
+| `patches/a733/` | Our 59 patches on top: board device tree, overlays, `orangepi4pro_defconfig`, vendor drivers, fixes |
 | `aic8800/` | WiFi driver: the patches used from the driver's own repository (`series`) and one of ours |
 | `merge-dtb.sh` | Merges overlays into the board DTB; the firmware does not apply overlays |
 | `userspace/` | Xorg configuration and udev rule for the new display driver; they also work with 6.18 |

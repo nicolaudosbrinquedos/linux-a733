@@ -1,0 +1,38 @@
+From d417368356a1ff70cfb0e5ad0fe52a3022d12064 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 20:23:44 +0000
+Subject: [PATCH] arm64: dts: allwinner: a733: Add the interrupts of I2S3 and
+ I2S4
+
+sun4i-i2s refuses to probe without one. Numbers from table 12-1 of the user
+manual V1.00 (77 and 61, minus 32).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+index 63110b308..8289d0e53 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+@@ -762,6 +762,7 @@ i2s3: i2s@2535000 {
+ 			compatible = "allwinner,sun60i-a733-i2s",
+ 				     "allwinner,sun50i-r329-i2s";
+ 			reg = <0x02535000 0x1000>;
++			interrupts = <GIC_SPI 45 IRQ_TYPE_LEVEL_HIGH>;
+ 			clocks = <&ccu CLK_BUS_I2SPCM3>, <&ccu CLK_I2SPCM3>;
+ 			clock-names = "apb", "mod";
+ 			resets = <&ccu RST_BUS_I2SPCM3>;
+@@ -775,6 +776,7 @@ i2s4: i2s@2536000 {
+ 			compatible = "allwinner,sun60i-a733-i2s",
+ 				     "allwinner,sun50i-r329-i2s";
+ 			reg = <0x02536000 0x1000>;
++			interrupts = <GIC_SPI 29 IRQ_TYPE_LEVEL_HIGH>;
+ 			clocks = <&ccu CLK_BUS_I2SPCM4>, <&ccu CLK_I2SPCM4>;
+ 			clock-names = "apb", "mod";
+ 			resets = <&ccu RST_BUS_I2SPCM4>;
+-- 
+2.43.0
+

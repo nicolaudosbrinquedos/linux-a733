@@ -1,0 +1,33 @@
+From 1035a6695e6e30a2de3046e61ce8ab33b9dda856 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 20:28:52 +0000
+Subject: [PATCH] drm/sun4i: a733 hdmi phy: Calculate the PLL for 54 MHz as
+ well
+
+The vendor table entry for 54 MHz (N = 27, P0 = 13 from 26 MHz) puts the VCO at
+702 MHz, below the 1.26 GHz minimum of the user manual (V1.00, table 4-2). The
+calculation gives the exact rate with the VCO at 2106 MHz.
+
+Every other entry of the table is inside the range.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/gpu/drm/sun4i/sun8i_hdmi_phy_clk.c | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/sun4i/sun8i_hdmi_phy_clk.c b/drivers/gpu/drm/sun4i/sun8i_hdmi_phy_clk.c
+index d1c06aa53..26416b125 100644
+--- a/drivers/gpu/drm/sun4i/sun8i_hdmi_phy_clk.c
++++ b/drivers/gpu/drm/sun4i/sun8i_hdmi_phy_clk.c
+@@ -36,7 +36,6 @@ struct sun60i_a733_hdmi_phy_pll {
+ static const struct sun60i_a733_hdmi_phy_pll sun60i_a733_hdmi_phy_pll[] = {
+ 	{  13500000, 0xe8673500, 0x00035000, 0x00000000, 0x30000000 },
+ 	{  27000000, 0xe8595c00, 0x00035000, 0x80000000, 0x30000000 },
+-	{  54000000, 0xe80c1a00, 0x00035000, 0x80000000, 0x30000000 },
+ 	{  65000000, 0xe8235a00, 0x00035000, 0x80000000, 0x30000000 },
+ 	{  74250000, 0xe81f5a00, 0x00035000, 0x80000000, 0x30000000 },
+ 	{ 108000000, 0xe80c3500, 0x00035000, 0x00000000, 0x30000000 },
+-- 
+2.43.0
+

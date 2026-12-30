@@ -1,0 +1,157 @@
+From a290aebcb19e05f151125e885eb285c0d19160a8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 20:24:00 +0000
+Subject: [PATCH] clk: sunxi-ng: a733: Keep the PLLs inside their VCO range
+
+PLL_GPU0, NPU, VE, DE and VIDEO run their VCO between 1.26 and 2.52 GHz, and
+AUDIO1 between 1.8 and 3.1 GHz (user manual V1.00, table 4-2). The driver only
+knew the smallest N, so it took the first exact match: N = 42 for 1008 MHz,
+with the VCO at 1008 MHz. The 6.18 kernel gets the same rate from 2016 MHz
+divided by 2. The video engine PLL had the same defect at 624 MHz. Use the
+limits of the vendor driver, and never the input divider.
+
+The CPU PLLs start at 650 MHz, not at 480 MHz.
+
+The GPU locked up right after the desktop started, with its clock on this PLL
+at 1008 MHz. That the VCO is the reason is not tested on the board yet.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/clk/sunxi-ng/ccu-sun60i-a733-cpu.c |  2 +-
+ drivers/clk/sunxi-ng/ccu-sun60i-a733.c     | 42 ++++++++++++----------
+ 2 files changed, 25 insertions(+), 19 deletions(-)
+
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpu.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpu.c
+index 5a9f0234b..7250ed826 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpu.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpu.c
+@@ -32,7 +32,7 @@
+ #define LPLL_UPDATE			BIT(26)
+ #define LPLL_FACTORS			GENMASK(21, 8)
+ #define LPLL_N				GENMASK(15, 8)
+-#define LPLL_VCO_MIN			480000000UL
++#define LPLL_VCO_MIN			650000000UL
+ #define LPLL_VCO_MAX			2260000000UL
+ 
+ #define CPU_CLK_P			GENMASK(17, 16)
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+index 297bfc940..1bfa8ad7b 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+@@ -199,13 +199,19 @@ static CLK_FIXED_FACTOR_HWS(pll_periph1_150M_clk, "pll-periph1-150M",
+ static CLK_FIXED_FACTOR_HWS(pll_periph1_160M_clk, "pll-periph1-160M",
+ 			    pll_periph1_480M_hws, 3, 1, 0);
+ 
++/*
++ * The VCO only runs between 1272 and 2520 MHz (N from 53 to 105, PLL_AUDIO1
++ * 75 to 129), and the vendor code never uses the input divider. Without these
++ * limits the search takes the first exact match, such as N = 42 for 1008 MHz,
++ * which leaves the VCO at 1008 MHz instead of 2016 MHz with output divider 2.
++ */
+ #define SUN60I_A733_PLL_GPU_REG		0x0e0
+ static struct ccu_nkmp pll_gpu0_clk = {
+ 	.enable		= BIT(27),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 1, 53, 105),
+ 	.m		= _SUNXI_CCU_DIV(20, 3), /* output divider */
+-	.p		= _SUNXI_CCU_DIV(1, 1), /* input divider */
++	.p		= _SUNXI_CCU_DIV_MAX(1, 1, 1), /* input divider */
+ 	.common		= {
+ 		.reg		= SUN60I_A733_PLL_GPU_REG,
+ 		.hw.init	= CLK_HW_INIT_PARENTS_HW("pll-gpu0", pll_ref_hws,
+@@ -218,8 +224,8 @@ static struct ccu_nkmp pll_gpu0_clk = {
+ static struct ccu_nm pll_video0_12x_clk = {
+ 	.enable		= BIT(26) | BIT(27),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
+-	.m		= _SUNXI_CCU_DIV(1, 1), /* input divider */
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 1, 53, 105),
++	.m		= _SUNXI_CCU_DIV_MAX(1, 1, 1), /* input divider */
+ 	.common		= {
+ 		.reg		= SUN60I_A733_PLL_VIDEO0_REG,
+ 		.hw.init	= CLK_HW_INIT_PARENTS_HW("pll-video0-12x", pll_ref_hws,
+@@ -240,8 +246,8 @@ static SUNXI_CCU_M_HWS(pll_video0_3x_clk, "pll-video0-3x", pll_video0_12x_hws,
+ static struct ccu_nm pll_video1_12x_clk = {
+ 	.enable		= BIT(26) | BIT(27),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
+-	.m		= _SUNXI_CCU_DIV(1, 1), /* input divider */
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 1, 53, 105),
++	.m		= _SUNXI_CCU_DIV_MAX(1, 1, 1), /* input divider */
+ 	.common		= {
+ 		.reg		= SUN60I_A733_PLL_VIDEO1_REG,
+ 		.hw.init	= CLK_HW_INIT_PARENTS_HW("pll-video1-12x", pll_ref_hws,
+@@ -262,8 +268,8 @@ static SUNXI_CCU_M_HWS(pll_video1_3x_clk, "pll-video1-3x", pll_video1_12x_hws,
+ static struct ccu_nm pll_video2_12x_clk = {
+ 	.enable		= BIT(26) | BIT(27),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
+-	.m		= _SUNXI_CCU_DIV(1, 1), /* input divider */
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 1, 53, 105),
++	.m		= _SUNXI_CCU_DIV_MAX(1, 1, 1), /* input divider */
+ 	.common		= {
+ 		.reg		= SUN60I_A733_PLL_VIDEO2_REG,
+ 		.hw.init	= CLK_HW_INIT_PARENTS_HW("pll-video2-12x", pll_ref_hws,
+@@ -284,9 +290,9 @@ static SUNXI_CCU_M_HWS(pll_video2_3x_clk, "pll-video2-3x", pll_video2_12x_hws,
+ static struct ccu_nkmp pll_ve0_clk = {
+ 	.enable		= BIT(27),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 1, 53, 105),
+ 	.m		= _SUNXI_CCU_DIV(20, 3), /* output divider */
+-	.p		= _SUNXI_CCU_DIV(1, 1), /* input divider */
++	.p		= _SUNXI_CCU_DIV_MAX(1, 1, 1), /* input divider */
+ 	.common		= {
+ 		.reg		= SUN60I_A733_PLL_VE0_REG,
+ 		.hw.init	= CLK_HW_INIT_PARENTS_HW("pll-ve0", pll_ref_hws,
+@@ -299,9 +305,9 @@ static struct ccu_nkmp pll_ve0_clk = {
+ static struct ccu_nkmp pll_ve1_clk = {
+ 	.enable		= BIT(27),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 1, 53, 105),
+ 	.m		= _SUNXI_CCU_DIV(20, 3), /* output divider */
+-	.p		= _SUNXI_CCU_DIV(1, 1), /* input divider */
++	.p		= _SUNXI_CCU_DIV_MAX(1, 1, 1), /* input divider */
+ 	.common		= {
+ 		.reg		= SUN60I_A733_PLL_VE1_REG,
+ 		.hw.init	= CLK_HW_INIT_PARENTS_HW("pll-ve1", pll_ref_hws,
+@@ -343,8 +349,8 @@ static struct ccu_nm pll_audio0_4x_clk = {
+ static struct ccu_nm pll_audio1_clk = {
+ 	.enable		= BIT(27),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
+-	.m		= _SUNXI_CCU_DIV(1, 1),	/* input divider */
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 1, 75, 129),
++	.m		= _SUNXI_CCU_DIV_MAX(1, 1, 1),	/* input divider */
+ 	.common		= {
+ 		.reg		= SUN60I_A733_PLL_AUDIO1_REG,
+ 		.hw.init	= CLK_HW_INIT_PARENTS_HW("pll-audio1", pll_ref_hws,
+@@ -365,9 +371,9 @@ static SUNXI_CCU_M_HWS(pll_audio1_div5_clk, "pll-audio1-div5", pll_audio1_hws,
+ static struct ccu_nkmp pll_npu_clk = {
+ 	.enable		= BIT(27),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 1, 53, 105),
+ 	.m		= _SUNXI_CCU_DIV(20, 3), /* output divider */
+-	.p		= _SUNXI_CCU_DIV(1, 1), /* input divider */
++	.p		= _SUNXI_CCU_DIV_MAX(1, 1, 1), /* input divider */
+ 	.common		= {
+ 		.reg		= SUN60I_A733_PLL_NPU_REG,
+ 		.hw.init	= CLK_HW_INIT_PARENTS_HW("pll-npu", pll_ref_hws,
+@@ -380,8 +386,8 @@ static struct ccu_nkmp pll_npu_clk = {
+ static struct ccu_nm pll_de_12x_clk = {
+ 	.enable		= BIT(26) | BIT(27),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
+-	.m		= _SUNXI_CCU_DIV(1, 1), /* input divider */
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 1, 53, 105),
++	.m		= _SUNXI_CCU_DIV_MAX(1, 1, 1), /* input divider */
+ 	.common		= {
+ 		.reg		= SUN60I_A733_PLL_DE_REG,
+ 		.hw.init	= CLK_HW_INIT_PARENTS_HW("pll-de-12x", pll_ref_hws,
+-- 
+2.43.0
+

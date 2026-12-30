@@ -2,7 +2,7 @@
 
 | Set | Used | State |
 |---|---|---|
-| [Our patches](#our-patches) (`patches/a733/`) | 54 of 54 | Compiled; partial boots on the board on 2026-12-30 |
+| [Our patches](#our-patches) (`patches/a733/`) | 59 of 59 | Compiled; partial boots on the board on 2026-12-30; 0055 to 0059 not run yet |
 | [Armbian A733 series](#armbian-series) (`patches/armbian/`) | 237 of 238 | Compiled; not run on the Orange Pi 4 Pro |
 | [WiFi driver aic8800](#wifi-driver-aic8800) | 32 of the package plus 1 of ours | Compiled; not run on the board |
 | [Mesa 26.3.1](#mesa) (`../mesa/`) | 15 of 15 | Ran on the board with 6.18; not run with 7.3 |
@@ -68,6 +68,11 @@
 | [`0052`](patches/a733/0052-media-sunxi-vin-Add-the-OV5647-sensor-and-its-CAM1-o.patch) | Camera sensor OV5647 (Raspberry Pi camera V1.3) on CAM1 | mainline `ov5647.c` tables, VIN driver frame | – |
 | [`0053`](patches/a733/0053-dmaengine-sun6i-complete-the-right-channel-on-the-A7.patch) | DMA interrupts complete the channel they belong to (was a BUG in the first SPI transfer) | vendor `sunxi-dma.c` | – |
 | [`0054`](patches/a733/0054-arm64-dts-allwinner-orange-pi-4-pro-Keep-the-DSU-at-.patch) | DSU clock scaling off, it hangs the board | boot log of the board | – |
+| [`0055`](patches/a733/0055-media-sunxi-g2d-export-the-module-alias.patch) | G2D: the module loads by itself (module alias) | ours, boot log of the board | – |
+| [`0056`](patches/a733/0056-arm64-dts-allwinner-a733-Add-the-interrupts-of-I2S3-.patch) | Sound: interrupts of I2S3 (HDMI) and I2S4 (analog), SPI 45 and 29 | A733 User Manual V1.00, table 12-1 | – |
+| [`0057`](patches/a733/0057-arm64-dts-allwinner-orange-pi-4-pro-GPU-and-WiFi-clo.patch) | GPU fixed at 1008 MHz; WiFi SDIO at 50 MHz high speed | our 6.18 DTS, boot log of the board | – |
+| [`0058`](patches/a733/0058-clk-sunxi-ng-a733-Keep-the-PLLs-inside-their-VCO-ran.patch) | GPU, video, NPU, display and audio PLLs stay inside the VCO range (GPU 1008 MHz = 2016 MHz / 2) | A733 User Manual V1.00, table 4-2; Allwinner BSP limits | – |
+| [`0059`](patches/a733/0059-drm-sun4i-a733-hdmi-phy-Calculate-the-PLL-for-54-MHz.patch) | HDMI: 54 MHz is calculated, the vendor table entry put the VCO at 702 MHz | A733 User Manual V1.00, table 4-2 | – |
 
 ## Where the 6.18 patches went
 
@@ -114,7 +119,7 @@ From [radxa-pkg/aic8800](https://github.com/radxa-pkg/aic8800) at `d0b8883`, in 
 `fix-sdio-firmware-path`, `fix-sdio-fall-through`, `fix-debug-file-with-no-debug-symbols`, `fix-pcie-build`, `fix-pcie-firmware-path`, `fix-linux-6.1-build`, `fix-linux-6.7-build`, `fix-linux-6.5-build`, `fix-linux-6.9-build`, `fix-linux-6.12-build`, `fix-linux-6.13-build`, `fix-linux-6.14-build`, `fix-linux-6.15-build`, `fix-allwinner-dkms`, `fix-linux-6.16-build`, `fix-usb-build`, `fix-usb-add-missing-device-ids`, `fix-aic_btusb-use-bluez-by-default`, `fix-usbc1-controller-wifi-rate-of-sun60iw2p1`, `fix-linux-6.17-build`, `fix-Lower-the-debugging-log-level`, `fix-linux-6.19-build`, `fix-vmalloc-not-include`, `fix-build-on-low-memory-devices`, `fix-linux-7.1-build`, `fix-usb-suspend-reboot-hang`, `fix-linux-7.2-build`, `fix-linux-7.3-build`, `fix-sprintf-fw-path-overlap`, `fix-usb-aic8800dc-mcu-variant`, `fix-linux-7.4-build`, `fix-linux-7.3-usb-firmware-init-fs`.
 
 `0001-aic8800-linux-7.3.patch` is ours: the SDIO firmware is read from kernel threads, which do not see the root file
-system on 7.3, and the USB module gets a name of its own. Left out from the package: `fix-sdio-per-chip-firmware-path`,
+system on 7.3, and the USB module gets a name of its own. The SDIO clock that the chip table asks for (150 MHz on the D80) is set only when it is lower than the clock the host already runs, so the card stays at the 50 MHz of the device tree. Left out from the package: `fix-sdio-per-chip-firmware-path`,
 `fix-usb-firmware-path`, `fix-build-on-low-memory-devices-v2`, `fix-map-riscv64-subarch`.
 
 ## Armbian series
