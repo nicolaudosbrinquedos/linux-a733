@@ -19,7 +19,7 @@ sudo apt install build-essential gcc-aarch64-linux-gnu flex bison bc libssl-dev 
 | `build.sh` | Fetches the pinned sources, applies the patches, checks the resulting tree hash, builds |
 | `PATCHES.md` | Every patch: what it is for, where it comes from, and where the 6.18 patches went |
 | `patches/armbian/` | The A733 series of [armbian/build](https://github.com/armbian/build) at `3342199` (`sun60iw2-7.3`), in the order of `series`: 237 of its 238 patches |
-| `patches/a733/` | Our 52 patches on top: board device tree, overlays, `orangepi4pro_defconfig`, vendor drivers, fixes |
+| `patches/a733/` | Our 54 patches on top: board device tree, overlays, `orangepi4pro_defconfig`, vendor drivers, fixes |
 | `aic8800/` | WiFi driver: the patches used from the driver's own repository (`series`) and one of ours |
 | `merge-dtb.sh` | Merges overlays into the board DTB; the firmware does not apply overlays |
 | `userspace/` | Xorg configuration and udev rule for the new display driver; they also work with 6.18 |
@@ -192,7 +192,7 @@ last in the menu; with 7.3 first, an empty file `usar-618` on a USB stick select
 | SD card | UHS modes up to SDR104 at 150 MHz are described. The SoC switches the IO voltage of bank PF (user manual 18.14.6.3). Not tested on the board |
 | eMMC module | HS200 at 1.8 V is described: the SPI NOR flash on the same bank is a 1.8 V part (XM25QU128C, vendor kernel log of this board). Before using the overlay, read `0x02000048`: bits 5:4 must be `00` (1.8 V). HS400 is ported from the vendor driver (`sunxi-mmc-v4p5x.c`) and off by default: `emmc` alone stops at HS200. Neither mode is tested on the board |
 | WiFi | SDR104 at 200 MHz, as the vendor kernel log of this board shows. Not tested with 7.3 |
-| Cache and interconnect (DSU) clock | Scales with the CPUs, ported from `bsp/drivers/dsufreq` of `orangepi-xunlong/linux-orangepi`, branch `orange-pi-6.6-sun60iw2`. Not tested on the board. Disable `CONFIG_ARM_ALLWINNER_SUN60I_DSUFREQ` to go back to 780 MHz |
+| Cache and interconnect (DSU) clock | Fixed at the 780 MHz of the firmware, as in 6.18. The scaling driver, ported from `bsp/drivers/dsufreq` of `orangepi-xunlong/linux-orangepi`, branch `orange-pi-6.6-sun60iw2`, hung the board on 2026-12-30 and is disabled in the device tree (0054). |
 | PCIe WAKE# | PD21, from the SoC datasheet and the vendor device tree. The manual of the board does not list it. Not tested on the board |
 | Crypto engine | Written from the user manual and the vendor driver. Run the kernel self-tests on the board before relying on it |
 | GPU timestamps | On 6.18 the interface broke EGL on this board and the cause is unknown. Check that `glxinfo -B` names the PowerVR before anything else |

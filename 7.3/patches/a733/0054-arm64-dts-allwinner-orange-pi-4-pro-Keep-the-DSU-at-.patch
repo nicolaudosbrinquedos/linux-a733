@@ -1,0 +1,38 @@
+From df8ec171ed7d2be88e7da28c1bca15ff693f94eb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 16:23:01 +0000
+Subject: [PATCH] arm64: dts: allwinner: orange-pi-4-pro: Keep the DSU at
+ its boot clock
+
+The board stopped dead when dsufreq probed, and got past that point with the
+device left out. The vendor 6.18 kernel for this board does not scale the DSU
+either. Leave it off until the clock change itself has been debugged.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ .../arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+index e9e48a238..b92f51c45 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+@@ -320,9 +320,13 @@ &de {
+ };
+ 
+ /* The DSU is on the supply of the little cluster */
++/*
++ * Changing the DSU clock at run time hangs this board. Keep the 780 MHz that
++ * the firmware sets and that the vendor 6.18 kernel also leaves alone.
++ */
+ &dsufreq {
+ 	dsu-supply = <&reg_dcdc5>;
+-	status = "okay";
++	status = "disabled";
+ };
+ 
+ &ehci0 {
+-- 
+2.43.0
+

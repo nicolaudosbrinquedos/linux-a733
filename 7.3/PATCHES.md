@@ -2,7 +2,7 @@
 
 | Set | Used | State |
 |---|---|---|
-| [Our patches](#our-patches) (`patches/a733/`) | 52 of 52 | Compiled; not run on the board |
+| [Our patches](#our-patches) (`patches/a733/`) | 54 of 54 | Compiled; partial boots on the board on 2026-12-30 |
 | [Armbian A733 series](#armbian-series) (`patches/armbian/`) | 237 of 238 | Compiled; not run on the Orange Pi 4 Pro |
 | [WiFi driver aic8800](#wifi-driver-aic8800) | 32 of the package plus 1 of ours | Compiled; not run on the board |
 | [Mesa 26.3.1](#mesa) (`../mesa/`) | 15 of 15 | Ran on the board with 6.18; not run with 7.3 |
@@ -66,6 +66,8 @@
 | [`0050`](patches/a733/0050-arm64-defconfig-orangepi4pro-room-for-the-UARTs-of-t.patch) | Configuration: ttyS7 and ttyS8 for the header UARTs | ours | – |
 | [`0051`](patches/a733/0051-arm64-dts-allwinner-orange-pi-4-pro-Add-the-HYM8563-.patch) | RTC chip HYM8563, with the 32 kHz clock of WiFi and Bluetooth | schematic V1.3.2, vendor kernel log | – |
 | [`0052`](patches/a733/0052-media-sunxi-vin-Add-the-OV5647-sensor-and-its-CAM1-o.patch) | Camera sensor OV5647 (Raspberry Pi camera V1.3) on CAM1 | mainline `ov5647.c` tables, VIN driver frame | – |
+| [`0053`](patches/a733/0053-dmaengine-sun6i-complete-the-right-channel-on-the-A7.patch) | DMA interrupts complete the channel they belong to (was a BUG in the first SPI transfer) | vendor `sunxi-dma.c` | – |
+| [`0054`](patches/a733/0054-arm64-dts-allwinner-orange-pi-4-pro-Keep-the-DSU-at-.patch) | DSU clock scaling off, it hangs the board | boot log of the board | – |
 
 ## Where the 6.18 patches went
 

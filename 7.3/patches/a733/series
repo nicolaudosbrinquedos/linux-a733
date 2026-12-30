@@ -50,3 +50,5 @@
 0050-arm64-defconfig-orangepi4pro-room-for-the-UARTs-of-t.patch
 0051-arm64-dts-allwinner-orange-pi-4-pro-Add-the-HYM8563-.patch
 0052-media-sunxi-vin-Add-the-OV5647-sensor-and-its-CAM1-o.patch
+0053-dmaengine-sun6i-complete-the-right-channel-on-the-A7.patch
+0054-arm64-dts-allwinner-orange-pi-4-pro-Keep-the-DSU-at-.patch

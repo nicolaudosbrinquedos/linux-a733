@@ -1,0 +1,35 @@
+From 3eeef661378af19ec4bb5fcea9d5bcb9368b6e23 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 16:23:01 +0000
+Subject: [PATCH] dmaengine: sun6i: complete the right channel on the
+ A733
+
+The interrupt handler looks the channel up by its position within one status
+register. The A733 has one register per channel, so every interrupt was
+charged to channel 0. With two channels busy, as in any SPI transfer, channel 0
+was completed twice and dma_cookie_complete() hit its BUG_ON().
+
+Add the channels of the registers before it, as the vendor driver does.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/dma/sun6i-dma.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/dma/sun6i-dma.c b/drivers/dma/sun6i-dma.c
+index 2b441453f..e9390b3c0 100644
+--- a/drivers/dma/sun6i-dma.c
++++ b/drivers/dma/sun6i-dma.c
+@@ -620,7 +620,7 @@ static irqreturn_t sun6i_dma_interrupt(int irq, void *dev_id)
+ 		sun6i_write_irq_stat(sdev, i, status);
+ 
+ 		for (j = 0; (j < sdev->cfg->num_channels_per_reg) && status; j++) {
+-			pchan = sdev->pchans + j;
++			pchan = sdev->pchans + i * sdev->cfg->num_channels_per_reg + j;
+ 			vchan = pchan->vchan;
+ 			if (vchan && (status & vchan->irq_type)) {
+ 				if (vchan->cyclic) {
+-- 
+2.43.0
+
