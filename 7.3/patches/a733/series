@@ -59,3 +59,4 @@
 0059-drm-sun4i-a733-hdmi-phy-Calculate-the-PLL-for-54-MHz.patch
 0060-PCI-dwc-sun60i-a733-Request-the-speed-change-again-o.patch
 0061-arm64-dts-allwinner-orange-pi-4-pro-SPI-flash-read-o.patch
+0062-media-sunxi-vin-Export-the-module-aliases.patch

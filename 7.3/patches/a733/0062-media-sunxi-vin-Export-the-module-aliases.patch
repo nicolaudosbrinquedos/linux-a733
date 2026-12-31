@@ -1,0 +1,43 @@
+From 56669633858cc27fae8df6d21cceff2ec70e5497 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 01:17:16 +0000
+Subject: [PATCH] media: sunxi: vin: Export the module aliases
+
+Nothing loaded vin_v4l2 on the board with 7.3, so the camera never probed:
+only the CCI had an OF device table. Export the tables of the VIN media
+node and of the sensor helper, so both modules load from the device tree.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01AMaEroYzbFTLvWK9xGwnLY
+---
+ drivers/media/platform/sunxi/vin/modules/sensor/sensor_helper.c | 1 +
+ drivers/media/platform/sunxi/vin/vin.c                          | 1 +
+ 2 files changed, 2 insertions(+)
+
+diff --git a/drivers/media/platform/sunxi/vin/modules/sensor/sensor_helper.c b/drivers/media/platform/sunxi/vin/modules/sensor/sensor_helper.c
+index 9d9e67d01..f5c849a26 100644
+--- a/drivers/media/platform/sunxi/vin/modules/sensor/sensor_helper.c
++++ b/drivers/media/platform/sunxi/vin/modules/sensor/sensor_helper.c
+@@ -1157,6 +1157,7 @@ static const struct of_device_id sunxi_sensor_helper_match[] = {
+ 	{.compatible = "allwinner,sunxi-sensor",},
+ 	{},
+ };
++MODULE_DEVICE_TABLE(of, sunxi_sensor_helper_match);
+ 
+ static struct platform_driver sensor_helper_platform_driver = {
+ 	.probe = sensor_helper_probe,
+diff --git a/drivers/media/platform/sunxi/vin/vin.c b/drivers/media/platform/sunxi/vin/vin.c
+index 97a3cee1f..c290cce6b 100644
+--- a/drivers/media/platform/sunxi/vin/vin.c
++++ b/drivers/media/platform/sunxi/vin/vin.c
+@@ -2688,6 +2688,7 @@ static const struct of_device_id sunxi_vin_match[] = {
+ 	{.compatible = "allwinner,sunxi-vin-media",},
+ 	{},
+ };
++MODULE_DEVICE_TABLE(of, sunxi_vin_match);
+ 
+ static struct platform_driver vin_driver = {
+ 	.probe = vin_probe,
+-- 
+2.43.0
+
